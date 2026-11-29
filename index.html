@@ -8640,7 +8640,8 @@ function renderPlannedRuns(rows) {
     const dur = easy ? (p.quality ? (p.wu + p.cd) * easy + (pace ? p.main * pace : p.main * easy * 0.8) : p.total * easy * (x.s.type === 'Long Run' ? 0.97 : 1)) : null;
     const disp = typeof sessionDisplay === 'function' ? sessionDisplay(x.s) : { emoji: x.s.emoji || '🏃', label: x.s.type };
     const actual = x.ds <= today ? _actualRunKm(x.ds) : 0;
-    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : 'main'}${pace ? ` @ ${x.s.pace}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
+    let wk = null; try { wk = x.s.type !== '5K Time Trial' ? (getRunStructure(x.s.type, x.ds) || {}).title : null; } catch {}
+    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${x.s.pace}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
     const inp = (id, v, lbl) => `<label style="font-size:11px;color:#A6937F;display:flex;flex-direction:column;gap:2px">${lbl}<input id="rk-${id}-${x.ds}-${x.slot}" type="number" step="0.5" min="0" value="${v}" style="width:62px;border:1px solid #E5DACB;border-radius:6px;padding:3px 5px;font:inherit;font-size:13px"></label>`;
     return `<div style="border-top:1px solid #F7ECDE;padding:7px 0;${x.done ? 'opacity:.65' : ''}">
       <div style="display:flex;align-items:center;gap:8px">
