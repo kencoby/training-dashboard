@@ -15397,7 +15397,31 @@ function planAdjusted() {
     if (!flare && got != null && tgt != null) { ttMiss = got - tgt > 15 ? ttMiss + 1 : 0; if (ttMiss >= 2) { kt++; ttMiss = 0; } }
     const gotB = act.single;
     if (!flare && gotB != null && !isNaN(gotB)) { bMiss = gotB < single ? bMiss + 1 : 0; if (bMiss >= 2) { kb++; bMiss = 0; } }
+    if (got != null && tgt != null) { out[w].actualTt = got; out[w].actualDate = act.ttDate; }
   });
+  // Re-base the remaining 5K targets on your latest time trial (if it was on or
+  // within 15 s of target): step evenly from that time down to the final goal,
+  // never slower than the original plan.
+  const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+  const lastW = Object.values(out).filter(o => o.actualTt != null && _mmss(o.tt) != null && o.actualTt - _mmss(o.tt) <= 15).map(o => o.week).pop();
+  if (lastW != null) {
+    const a = out[lastW].actualTt;
+    const later = base.filter(t => t.week > lastW && _mmss(t.tt) != null).map(t => t.week);
+    const finalBase = _mmss(base[base.length - 1].tt);
+    if (later.length && finalBase != null) {
+      const fin = Math.min(finalBase, a - 3 * later.length);
+      later.forEach((w, i) => {
+        const o = out[w]; if (!o || o.flare) return;
+        const step = Math.round(a + (fin - a) * (i + 1) / later.length);
+        const cur = _mmss(o.tt);
+        if (cur == null || step < cur) {
+          o.tt = fmt(step); o.pace = pace(o.tt);
+          o.rebased = `from your ${fmt(a)}${out[lastW].actualDate ? ' on ' + new Date(out[lastW].actualDate + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}`;
+          o.notes = o.notes.filter(n => !/5K target held/.test(n)).concat(`5K target ${o.rebased}`);
+        }
+      });
+    }
+  }
   return out;
 }
 function togglePlanFlare(week) { const r = _planResults(); r[week] = { ...(r[week] || {}), flare: !(r[week] || {}).flare }; localStorage.setItem('plan_results', JSON.stringify(r)); if (typeof syncPush === 'function') syncPush('plan_results', r); renderPlanTargets(); _refreshPlan(); try { renderTrainingTodo(); } catch {} }
@@ -15411,7 +15435,7 @@ function _applyPlanAdjust(ds, day) {
     else {
       const ctl = adj.week === 4 || adj.week === 8;
       day.am = { ...day.am, target: adj.tt, pace: adj.pace, title: `5K time trial, target ${adj.tt}${ctl ? ' (controlled effort)' : ''}`,
-        text: `5K time trial - target ${adj.tt} (${adj.pace}/km)${adj.tt !== adj.baseTt ? ` (held from ${adj.baseTt} after two missed TTs)` : ''}. 10-15 min warm-up, strides, controlled first km${ctl ? '. Every 4th week: a controlled effort, not flat-out' : ''}` };
+        text: `5K time trial - target ${adj.tt} (${adj.pace}/km)${adj.rebased ? ` (set ${adj.rebased}; the plan said ${adj.baseTt})` : adj.tt !== adj.baseTt ? ` (held from ${adj.baseTt} after two missed TTs)` : ''}. 10-15 min warm-up, strides, controlled first km${ctl ? '. Every 4th week: a controlled effort, not flat-out' : ''}` };
     }
   } else if (day.am && adj.flare && ['Intervals', 'Long Run'].includes(day.am.type)) {
     day.am = { ...day.am, type: 'Easy Run', intensity: 'easy', km: 5, title: 'Easy 5 km (flare week)', text: 'Knee/hamstring flare this week: keep runs easy.' };
