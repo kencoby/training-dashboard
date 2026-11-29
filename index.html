@@ -1294,6 +1294,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
     <button class="sub-tab-btn active" data-subtab="med-signoffs">Signoffs</button>
     <button class="sub-tab-btn" data-subtab="med-st1">CST &amp; Audit</button>
   <button class="sub-tab-btn" data-subtab="med-ukmla">UKMLA</button>
+  <button class="sub-tab-btn" data-subtab="med-osce">OSCE</button>
   </nav>
 
   <div class="sub-tab-pane active" id="sub-tab-med-signoffs">
@@ -1616,6 +1617,14 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 <div id="ukmla-completed" style="margin-top:14px"></div>
 </div>
 
+  </div>
+
+  <div class="sub-tab-pane" id="sub-tab-med-osce">
+<div class="section">
+<h2>🩺 OSCE Station Checklist</h2>
+<div class="sub" style="margin-bottom:12px">Every station from your list, by system. Each revision day also gets 3 stations that match its topics (on the day's UKMLA card and as a 30-min block in the day plan).</div>
+<div id="osce-checklist"></div>
+</div>
   </div>
 
 </div>
@@ -2732,7 +2741,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -4906,6 +4915,7 @@ async function loadLiveCalendar() {
     if (typeof renderGcalSyncStatus === 'function') renderGcalSyncStatus();
     if (typeof renderTrainingCalendar === 'function') renderTrainingCalendar(_acts);
     if (typeof renderUkmlaPlan === 'function') renderUkmlaPlan();
+    try { renderOsceChecklist(); } catch {}
     if (typeof renderDailyBriefing === 'function') renderDailyBriefing();
     if (typeof renderCalendarTab === 'function') renderCalendarTab();
   } catch {}
@@ -5572,7 +5582,7 @@ function planDay(ds, opts = {}) {
     const stations = own.concat(_pm.osce.filter(r => r.to === ds && r.from !== ds).map(r => r.from))
       .map(from => ({ from, st: (typeof ukmlaOsceFor === 'function') ? ukmlaOsceFor(from) : null })).filter(x => x.st);
     if (stations.length && !_osceDoneOn(ds)) stations.forEach(({ from, st }) => {
-      const got = take(20, c => c[0]);
+      const got = take(st.mins || 20, c => c[0]);
       blocks.push(got ? { s: got[0], e: got[1], title: `🩺 OSCE: ${st.title}`, type: 'osce', station: st, osceFrom: from }
                       : { s: null, e: null, title: `🩺 OSCE: ${st.title}`, type: 'osce', station: st, osceFrom: from });
     });
@@ -6823,6 +6833,7 @@ function ukmlaBuildPlan() {
   return out;
 }
 try { ukmlaBuildPlan(); } catch (e) { console.error('ukmlaBuildPlan', e); }
+setTimeout(() => { try { renderOsceChecklist(); } catch {} }, 0);
 
 const UKMLA_WEAK_PCT = 65;
 function getUkmlaScores() { try { return JSON.parse(localStorage.getItem('ukmla_scores')) || {}; } catch { return {}; } }
@@ -6955,6 +6966,234 @@ function ukmlaDayDoneCount(day, progress) {
   const done = arr.filter(Boolean).length;
   return { done, total };
 }
+// ── OSCE station checklist + matched stations ──
+// ── OSCE station checklist (from Phil's "OSCE Station Checklist" artifact) ──
+// "*" = most important (comes up most often), "+" = added to fill a gap in his
+// original list. Ticks sync as 'osce_ticks', keyed "system|group|station".
+const OSCE_DATA = [
+["cvs","Cardiovascular",0,{
+History:["*Breathlessness","*Chest pain","*Palpitations","Leg pain (claudication)","*+Blackouts / transient loss of consciousness"],
+Examination:["*Cardiovascular exam (focused: AS, AR, MS, MR, heart failure)","DVT / leg swelling exam","*Peripheral vascular exam","Varicose veins exam","Hydration status"],
+Skills:["*BLS","*ALS","*Record a 12-lead ECG","*Blood pressure"],
+Interpretation:["*ECG"],
+Explanation:["Any condition, including treatment","Antihypertensive medication","Angiography / CABG","*MI: risk factors, management, secondary prevention","*+Anticoagulation counselling (DOAC / warfarin)","+Cardiovascular risk and statins (QRISK)"],
+Conditions:["Atherosclerotic disease","Angina and ACS","Infective endocarditis","Heart failure (incl. congestive)","DVT / PE","Murmurs (general)","Mitral stenosis","Mitral regurgitation","Aortic stenosis","Aortic regurgitation","Aortic aneurysm","AF","VSD","Prosthetic heart valves","Hypertension","Pericarditis","Peripheral vascular disease","Varicose veins"]}],
+["resp","Respiratory",0,{
+History:["*Breathlessness","*Haemoptysis","Cough"],
+Examination:["*Respiratory exam (focused: effusion, pneumothorax)","Causes of clubbing","Lymph nodes / neck exam"],
+Skills:["*ABG","Spirometry","*Peak flow","Nebuliser","*Inhaler technique","+Oxygen prescribing"],
+Interpretation:["Peak flow results","Spirometry (obstructive vs restrictive)","*CXR: pneumothorax, effusion, COPD, pulmonary oedema, lytic lesions"],
+Explanation:["Any condition, including treatment","Inhalers","*+Smoking cessation"],
+Conditions:["Lung cancer","Asthma","COPD","Restrictive lung disease (e.g. pulmonary fibrosis)","Bronchiectasis","Pleural effusion","SVC obstruction","TB","Pneumonia","Acid–base balance","Pneumothorax","+Obstructive sleep apnoea"]}],
+["gi","Gastrointestinal",0,{
+History:["*Dysphagia","Dyspepsia","Nausea / vomiting","*Change in bowel habit / constipation / diarrhoea / rectal bleeding","Weight gain / loss","*Jaundice","*Alcohol history (+ AUDIT score)","*Abdominal pain (any quadrant)"],
+Examination:["*Abdominal exam","Causes of ascites, hepatosplenomegaly, clubbing","Hepatomegaly","Hernias","PR exam","+Stoma exam"],
+Skills:["Urine dipstick","+NG tube insertion and position check"],
+Interpretation:["Abdominal X-ray"],
+Explanation:["Any condition, including treatment","*Colonoscopy, gastroscopy, barium studies","Stoma","Gallstones"],
+Conditions:["Acute liver disease","Chronic liver disease","Hepatitis","Liver transplant","Ascites","Hepatomegaly / splenomegaly","Biliary disease (gallstones, cholecystitis, cholangitis, PSC)","*Jaundice","Pancreatitis","Pancreatic cancer","Gastric cancer","GORD / Barrett's","Haematemesis","Peptic ulcer","Hiatus hernia","Vomiting","IBD","Coeliac disease","Diarrhoea","IBS","Haemorrhoids and anorectal disorders","Rectal bleeding","Colorectal cancer","Diverticular disease","Acute abdomen (ectopic, appendicitis, obstruction, peritonitis)","Hernia","Weight gain / loss"]}],
+["renal","Renal and urology",0,{
+History:["Dysuria","Frequency","Urinary retention","Renal colic","*+Haematuria","+Scrotal lump"],
+Examination:["*Testicular exam","+Prostate (PR) exam"],
+Interpretation:["*U&Es (AKI, CKD)","PSA","*+Hyperkalaemia on bloods and ECG"],
+Explanation:["Any condition, including treatment","Dialysis","PSA"],
+Conditions:["Chronic kidney disease","+Acute kidney injury","Nephrotic syndrome","Nephritic syndrome","Haematuria","Urinary retention","Dysuria / UTI","Electrolyte disturbances","Calcium / vitamin D disturbances","Renal cell carcinoma","Transitional cell carcinoma","BPH / prostate cancer","Testicular cancer","Testicular disease","Disorders of micturition","Renal stones"]}],
+["endo","Endocrinology",0,{
+History:["*Tired all the time","*First presentation of diabetes","Diabetic complications"],
+Examination:["*Diabetic foot check","Neck exam","*+Thyroid status exam"],
+Interpretation:["Adrenal axis results","*Thyroid function tests"],
+Explanation:["Any condition, including treatment","Diabetes: diet, medication, monitoring","*+Starting insulin and sick day rules","+Steroid sick day rules"],
+Conditions:["Diabetes","Hyperthyroidism / Graves'","Hypothyroidism","Cushing's syndrome","Addison's disease","Acromegaly","Parathyroid disease","+DKA and HHS","+Hypoglycaemia"]}],
+["msk","Orthopaedics and rheumatology",0,{
+History:["*Back pain","*Joint pain","Swollen joints"],
+Examination:["*Knee","*Hip","*Spine","*Hands","Foot","Elbow","*+Shoulder","*GALS"],
+Interpretation:["*X-rays"],
+Explanation:["Any condition, including treatment","*+Methotrexate counselling","+Bisphosphonate counselling"],
+Conditions:["Rheumatoid arthritis","Osteoarthritis","SLE","Scleroderma / CREST","Gout","Paget's disease","Back pain","Shoulder pain","Neck pain","Fractures (esp. neck of femur)","Osteoporosis","Osteomyelitis","Compartment syndrome","+Septic arthritis","+PMR / GCA","+Ankylosing spondylitis"]}],
+["neuro","Neurology",0,{
+History:["*Fits / seizures","Muscle weakness","*Headache","Dizziness","Back pain","Leg pain","Tremor"],
+Examination:["*Cranial nerves","*Upper limb","*Lower limb","Sensory","*Examine for Parkinson's / cerebellar signs","+Gait"],
+Explanation:["Any condition, including treatment"],
+Conditions:["Stroke","+TIA","Multiple sclerosis","MND","Parkinson's disease","Myotonic dystrophy","Myasthenia gravis","Syringomyelia","Spastic paraparesis","Peripheral neuropathy","Myopathy","Pes cavus","Cerebellar disease","Gait abnormalities","Brain tumour","Headache / facial pain","Epilepsy / falls","Facial nerve (VII) lesion","Jugular foramen syndrome (IX–XI)","Bulbar / pseudobulbar palsy","Peripheral nerve lesions","Cavernous sinus syndrome","+Meningitis","+Subarachnoid haemorrhage","+Guillain–Barré syndrome"]}],
+["eyes","Ophthalmology",0,{
+History:["Diplopia","*Red eye","*Loss of vision"],
+Examination:["Cranial nerves for the eyes","*Visual acuity","*Visual fields","*+Fundoscopy","*+Pupil exam"],
+Explanation:["Any condition, including treatment"],
+Conditions:["III, IV and VI nerve palsies","Ptosis","Hemianopias","Scotoma","Tunnel vision","Pupillary defects","Eye movement disorders","Nystagmus","Thyroid eye disease","Strabismus","Diabetic eye changes","Hypertensive eye changes","Optic atrophy","Papilloedema","Retinitis pigmentosa","+Acute angle-closure glaucoma","+Uveitis","+Conjunctivitis","+Retinal detachment","+Retinal artery / vein occlusion","+Cataract","+Age-related macular degeneration"]}],
+["ent","ENT",1,{
+History:["*+Hearing loss","+Vertigo","+Ear pain","+Epistaxis","+Sore throat","+Hoarseness"],
+Examination:["*+Ear exam / otoscopy","*+Hearing tests (Rinne, Weber)","+Nose and throat exam","*+Neck lump exam"],
+Conditions:["+Otitis media","+Otitis externa","+Facial nerve palsy","+Tonsillitis / quinsy","+BPPV and vestibular causes of vertigo","+Head and neck cancer"]}],
+["derm","Dermatology",1,{
+History:["+Rash","+Changing mole / skin lesion"],
+Examination:["*+Skin lesion exam (ABCDE)","+Leg ulcer exam"],
+Explanation:["+Emollients and topical steroids"],
+Conditions:["+Melanoma","+BCC","+SCC","+Eczema","+Psoriasis","+Venous vs arterial ulcers","+Cellulitis"]}],
+["psych","Psychiatry",0,{
+History:["*Depression","Anxiety","*Psychosis","*+Suicide and self-harm risk assessment","+Alcohol and substance history"],
+Examination:["*Mental state examination","*+Cognitive assessment (AMTS, MoCA)"],
+Explanation:["Any condition, including treatment","+Lithium, clozapine and antidepressant counselling","*+Capacity and the Mental Health Act"],
+Conditions:["Anxiety","*Depression","Bipolar disorder","Schizophrenia","Anorexia nervosa / bulimia","Substance misuse","Dementia","Delirium"]}],
+["haem","Haematology",0,{
+History:["Tiredness","+Bleeding history"],
+Skills:["*+Bedside blood transfusion check"],
+Interpretation:["*Blood results: anaemia, leukaemia, lymphoma, myeloma"],
+Explanation:["Any condition, including treatment","Blood transfusion"],
+Conditions:["Anaemia","Lymphoproliferative disease","Myeloproliferative disease","Coagulation disorders","Blood transfusion and products","+Sickle cell disease","+Neutropenic sepsis"]}],
+["og","Obstetrics and gynaecology",0,{
+History:["*Menorrhagia","Amenorrhoea","Pelvic pain","Dyspareunia","Intermenstrual bleeding","Post-coital bleeding","*Post-menopausal bleeding","Vaginal discharge","Infertility","Breast lump","*+Antenatal booking / obstetric history","*+Bleeding in early pregnancy","+Domestic abuse screening"],
+Examination:["*Pregnant abdomen","Bimanual exam","*Breast exam"],
+Skills:["Smear / swabs"],
+Interpretation:["*CTG / partogram","Cytology results"],
+Explanation:["Any condition, including treatment","*Contraception","+Emergency contraception","Colposcopy, smear, hysteroscopy","Mammogram / triple assessment","Cytology results, with counselling","Labour","Pregnancy planning (supplements, alcohol)","Breastfeeding / neonatal nutrition","Antenatal screening","*CIN, cervical screening, HPV vaccine","Home birth"],
+Conditions:["*Contraception","Breast lumps","Breast cancer","Cervical cancer","Endometrial cancer","Ovarian cancer","Drugs in pregnancy","Infertility","Menopause","Menstrual disorders","Pregnancy and delivery (normal and abnormal)","STIs","Incontinence","+Ectopic pregnancy and miscarriage","+Pre-eclampsia","+Gestational diabetes","+Postpartum haemorrhage","+Hyperemesis gravidarum","+PCOS","+Endometriosis","+Fibroids","+Prolapse"]}],
+["paeds","Paediatrics",0,{
+History:["Delayed development","Neonatal jaundice","*Febrile convulsions","Nocturnal enuresis","*Asthma / cough","Short stature","UTI","Anorexia","*+Feverish child (NICE traffic light)"],
+Examination:["Paediatric abdominal exam","Paediatric cardiovascular exam","*Paediatric respiratory exam","*Developmental assessment","*+Newborn exam (NIPE)"],
+Skills:["+Paediatric BLS"],
+Interpretation:["*+Growth charts"],
+Explanation:["Any condition, including treatment","Genetics: draw a pedigree","Breastfeeding / neonatal nutrition","*Immunisations and vaccine hesitancy","*Febrile convulsions"],
+Conditions:["Acne","Allergy","Burns","Cerebral palsy","Childhood cancers","Chromosomal disorders","Congenital malformations","Cystic fibrosis","Respiratory tract infection","Disorders of puberty","Growth disorders","Vaccination schedule","Feeding","Learning disorders","Vomiting / diarrhoea","Malabsorption","*Jaundice","*Non-accidental injury","SIDS","UTI / incontinence","+Bronchiolitis","+Croup","+Meningitis and sepsis","+Intussusception","+Pyloric stenosis"]}],
+["acute","Acute and emergency",1,{
+"Assessment":["*+A–E assessment of the unwell patient","+Trauma primary survey","+Head injury"],
+"Scenarios":["*+Sepsis (Sepsis 6)","*+Anaphylaxis","*+DKA","+Hypoglycaemia","*+Upper GI bleed","*+Hyperkalaemia","*+Acute asthma / COPD exacerbation","*+Acute chest pain","+Paracetamol overdose"]}],
+["geri","Geriatrics",1,{
+"Stations":["*+Falls history and assessment","+Frailty","*+Polypharmacy and medication review","+Incontinence in older people"]}],
+["surg","Surgery and perioperative",0,{
+Examination:["*+Lumps and bumps","+Thyroid lump","+Ulcer exam"],
+Explanation:["Pre-op and post-op care","*+Post-op problems: fever, low urine output, low BP","*+Fluid prescribing"]}],
+["gen","General skills and professionalism",0,{
+"Practical skills":["*Venepuncture","*Cannulation","*Catheterisation","Setting up a drip","*IV antibiotic infusion","MRSA swabs / barrier nursing","*+Blood cultures","+Capillary blood glucose","+IM and subcutaneous injections","+Hand hygiene and PPE","+Suturing and wound care"],
+"Examination":["Lymphatic system (splenomegaly, node sites)"],
+"Prescribing and documentation":["Prescribing antibiotics","Analgesia","*Handover (SBAR)","*+Drug chart, insulin and oxygen prescribing","+Discharge summary"],
+"Communication and ethics":["Confidentiality (STI partner notification, telling relatives)","Explaining why a child must stay in hospital","HIV counselling","*Breaking bad news","*Angry relatives","Managing complaints","*Informing the DVLA (diabetes, epilepsy, post-MI)","*+Taking consent","*+Capacity assessment","*+DNACPR discussion","+Gillick competence","*+Explaining a medication error (duty of candour)","+Needlestick injury","+Notifiable diseases","+Using an interpreter","+Telephone consultation"],
+"End of life":["Death certification","*+Verifying death","+Palliative symptom control (anticipatory meds, syringe driver, opioid conversion)"]}]
+];
+const OSCE_ITEMS = [];
+OSCE_DATA.forEach(([id, name, isNew, groups]) => Object.entries(groups).forEach(([g, list]) => list.forEach(raw => {
+  let text = raw, added = false, top = false;
+  while (text[0] === '+' || text[0] === '*') { if (text[0] === '+') added = true; else top = true; text = text.slice(1); }
+  OSCE_ITEMS.push({ sys: id, sysName: name, g, text, added, top, k: id + '|' + g + '|' + text });
+})));
+function getOsceTicks() { try { return JSON.parse(localStorage.getItem('osce_ticks')) || {}; } catch { return {}; } }
+function setOsceTick(k, on) {
+  const t = getOsceTicks();
+  if (on) t[k] = 1; else delete t[k];
+  localStorage.setItem('osce_ticks', JSON.stringify(t));
+  if (typeof syncPush === 'function') try { syncPush('osce_ticks', t); } catch {}
+}
+
+// ── Stations matched to each revision day ───────────────────────────────────
+// Each UKMLA block system → checklist systems (optionally limited to groups).
+// "Conditions" lists are topics rather than stations, so they're left out, as
+// is the generic "Any condition, including treatment".
+const OSCE_FOR_SYSTEM = {
+  'Cardiovascular': ['cvs'], 'Respiratory': ['resp'], 'Gastrointestinal': ['gi'], 'Liver, pancreas & biliary': ['gi'],
+  'Endocrine': ['endo'], 'Renal': ['renal'], 'Urology & male GU': ['renal'], 'Neurology': ['neuro'], 'Mental health': ['psych'],
+  'Rheumatology': ['msk'], 'Orthopaedics & trauma': ['msk'], 'Haematology': ['haem'],
+  'Infection': ['acute', 'gen:Practical skills'], 'Sexual health & viral infections': ['gen:Communication and ethics'],
+  'Gynaecology': ['og'], 'Obstetrics': ['og'], 'Obstetrics & breast': ['og'], 'Paediatrics': ['paeds'],
+  'Genetics & multi-system': ['geri', 'acute'], 'Dermatology': ['derm'], 'Ophthalmology': ['eyes'], 'ENT': ['ent'],
+  'Ethics & law': ['gen:Communication and ethics'],
+  'Prescribing, perioperative & palliative': ['surg', 'gen:Prescribing and documentation', 'gen:End of life']
+};
+const OSCE_PER_DAY = 3;
+function _osceStationsFor(spec) {
+  const [sys, grp] = spec.split(':');
+  const list = OSCE_ITEMS.filter(i => i.sys === sys && i.g !== 'Conditions' && (!grp || i.g === grp) && !/^Any condition/.test(i.text));
+  return [...list.filter(i => i.top), ...list.filter(i => !i.top)]; // most important first
+}
+// Walk the revision days in order and hand each one the next stations for its
+// topics (cycling round when a system's list runs out). Depends only on the
+// plan, not on ticks, so a day's stations don't shuffle when you tick them.
+let _osceByDay = null, _osceByDayKey = '';
+function osceStationsByDay() {
+  const plan = (typeof UKMLA_REVISION_PLAN !== 'undefined') ? UKMLA_REVISION_PLAN : [];
+  const key = plan.map(d => d.date + (d.ids || []).join(',')).join(';');
+  if (_osceByDay && key === _osceByDayKey) return _osceByDay;
+  const cursor = {}, out = {};
+  plan.forEach(day => {
+    const systems = [];
+    (day.ids || []).forEach(id => {
+      const b = UKMLA_BLOCKS.find(x => x.id === String(id).replace(/^p\d:/, ''));
+      if (b) (OSCE_FOR_SYSTEM[b.system] || []).forEach(s => { if (!systems.includes(s)) systems.push(s); });
+    });
+    if (!systems.length) return;
+    const picked = [];
+    for (let round = 0; picked.length < OSCE_PER_DAY && round < OSCE_PER_DAY * 2; round++) {
+      systems.forEach(spec => {
+        if (picked.length >= OSCE_PER_DAY) return;
+        const list = _osceStationsFor(spec); if (!list.length) return;
+        const c = cursor[spec] || 0;
+        const st = list[c % list.length];
+        cursor[spec] = c + 1;
+        if (!picked.includes(st)) picked.push(st);
+      });
+    }
+    out[day.date] = picked;
+  });
+  _osceByDay = out; _osceByDayKey = key;
+  return out;
+}
+function osceStationsOn(ds) { return osceStationsByDay()[ds] || []; }
+
+// ── Checklist page (Medicine → OSCE) ───────────────────────────────────────
+let _osceFilter = 'all', _osceQuery = '';
+function osceSetFilter(f) { _osceFilter = f; renderOsceChecklist(); }
+function osceSearch(v) { _osceQuery = v; renderOsceChecklist(); }
+function osceToggle(k, on) {
+  setOsceTick(k, on);
+  renderOsceChecklist();
+  try { if (typeof _refreshPlan === 'function') _refreshPlan(); } catch {}
+  try { document.querySelectorAll('[id^="ukmla-body-"]').forEach(el => renderUkmlaDay(el.id.slice(11))); } catch {}
+}
+function renderOsceChecklist() {
+  const el = document.getElementById('osce-checklist'); if (!el) return;
+  const ticks = getOsceTicks();
+  const done = OSCE_ITEMS.filter(i => ticks[i.k]).length;
+  const today = new Date().toLocaleDateString('en-CA');
+  const todays = osceStationsOn(today);
+  const q = _osceQuery.trim().toLowerCase();
+  const esc = s => (typeof escHtml === 'function' ? escHtml(s) : s);
+  const row = i => `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 2px;font-size:13px;cursor:pointer">
+      <input type="checkbox" ${ticks[i.k] ? 'checked' : ''} onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+      <span style="${ticks[i.k] ? 'text-decoration:line-through;color:#A6937F' : 'color:#4A3B2E'}">${esc(i.text)}${i.top ? ' <span style="color:#0e7a6a" title="Most important">★</span>' : ''}</span></label>`;
+  const chip = (f, label) => `<button onclick="osceSetFilter('${f}')" style="border:1px solid ${_osceFilter === f ? '#0e5a66' : '#E5DACB'};background:${_osceFilter === f ? '#0e5a66' : '#fff'};color:${_osceFilter === f ? '#fff' : '#7A6656'};border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer">${label}</button>`;
+  let sections = '';
+  OSCE_DATA.forEach(([id, name, isNew, groups]) => {
+    const all = OSCE_ITEMS.filter(i => i.sys === id), d = all.filter(i => ticks[i.k]).length;
+    const gs = Object.keys(groups).map(g => {
+      const li = all.filter(i => i.g === g && (!q || i.text.toLowerCase().includes(q) || name.toLowerCase().includes(q))
+        && (_osceFilter === 'all' || (_osceFilter === 'todo' && !ticks[i.k]) || (_osceFilter === 'top' && i.top)));
+      return li.length ? `<div><div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#A6937F;margin:6px 0 2px">${esc(g)}</div>${li.map(row).join('')}</div>` : '';
+    }).join('');
+    if (!gs) return;
+    sections += `<details class="card" style="padding:12px 14px;margin-bottom:8px" ${q || _osceFilter !== 'all' ? 'open' : ''}>
+      <summary style="display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none">
+        <strong style="flex:1;font-size:14px;color:#4A3B2E">${esc(name)}</strong>
+        <span style="width:90px;height:6px;border-radius:9px;background:#F0E1D2;overflow:hidden"><span style="display:block;height:100%;width:${all.length ? d / all.length * 100 : 0}%;background:#0e7a6a"></span></span>
+        <span style="font-size:12px;color:#A6937F;font-variant-numeric:tabular-nums;min-width:52px;text-align:right">${d} / ${all.length}</span>
+      </summary>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 22px;margin-top:8px">${gs}</div>
+    </details>`;
+  });
+  el.innerHTML = `<div class="card" style="padding:14px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px;height:10px;border-radius:99px;background:#F0E1D2;overflow:hidden"><div style="height:100%;width:${done / OSCE_ITEMS.length * 100}%;background:#0e7a6a"></div></div>
+        <strong style="font-size:18px;color:#4A3B2E;font-variant-numeric:tabular-nums">${done} / ${OSCE_ITEMS.length}</strong>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <input type="search" value="${esc(_osceQuery)}" oninput="osceSearch(this.value)" placeholder="Search stations, e.g. shoulder, sepsis" style="flex:1;min-width:180px;border:1px solid #E5DACB;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px">
+        ${chip('all', 'All')}${chip('todo', 'Not done')}${chip('top', '★ Most important')}
+      </div>
+    </div>
+    ${todays.length ? `<div class="card" style="padding:12px 14px;margin-bottom:10px;background:#E8F4F8">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:4px">🩺 Today's stations — match today's revision</div>
+      ${todays.map(i => row(i).replace('</span></label>', ` <span style="color:#7A9AA6;font-size:11px">· ${esc(i.sysName)}</span></span></label>`)).join('')}</div>` : ''}
+    ${sections || '<div class="sub">No stations match.</div>'}
+    <div class="sub" style="margin-top:6px">★ = comes up most often. Ticks sync across your devices; ticks made in the original checklist page stayed in that browser, so re-tick anything you'd done there.</div>`;
+}
+
 // ── OSCE station of the day ──────────────────────────────────────────────────
 // One CPSA-style station per revision day, chosen to practise that day's
 // topics (12-min station format). Shown on the day's UKMLA card, next to the
@@ -6978,9 +7217,16 @@ const UKMLA_OSCE_STATIONS = {
   '2026-11-21': {"type":"History","title":"Headache at 34 weeks: pre-eclampsia","focus":["Headache, visual disturbance, RUQ/epigastric pain, oedema","BP ≥140/90 after 20 weeks plus proteinuria or organ dysfunction","Severe features: admit, antihypertensives, magnesium sulphate"]},
   '2026-11-22': {"type":"Examination","title":"Pigmented skin lesion","focus":["Describe it systematically (site, size, shape, colour, border)","ABCDE and the 7-point checklist","Explain a 2-week-wait referral"]},
 };
-function ukmlaOsceFor(ds) { return UKMLA_OSCE_STATIONS[ds] || null; }
+function ukmlaOsceFor(ds) {
+  if (UKMLA_OSCE_STATIONS[ds]) return UKMLA_OSCE_STATIONS[ds]; // old plan days
+  const st = (typeof osceStationsOn === 'function') ? osceStationsOn(ds) : [];
+  if (!st.length) return null;
+  return { type: 'Practice stations', title: st.map(i => i.text.replace(/ \(.*\)$/, '')).join(' · '), focus: st.map(i => `${i.sysName} — ${i.g}: ${i.text}`), stations: st, mins: 30 };
+}
 function _osceDoneOn(ds) {
   try {
+    const st = (typeof osceStationsOn === 'function') ? osceStationsOn(ds) : [];
+    if (st.length && typeof getOsceTicks === 'function') { const t = getOsceTicks(); if (st.every(i => t[i.k])) return true; }
     if (ds === new Date().toLocaleDateString('en-CA') && typeof getHabits === 'function') { const t = getHabits(); if (t && t['h-osce-2']) return true; }
     const log = (typeof getHabitLog === 'function') ? getHabitLog() : {};
     return !!(log[ds] && log[ds]['h-osce-2']);
@@ -6989,6 +7235,16 @@ function _osceDoneOn(ds) {
 function osceStationHtml(ds) {
   const st = ukmlaOsceFor(ds);
   if (!st) return '';
+  if (st.stations) {
+    const t = getOsceTicks();
+    return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#E8F4F8">
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:2px">🩺 OSCE stations for these topics</div>
+    ${st.stations.map(i => `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+      <input type="checkbox" ${t[i.k] ? 'checked' : ''} onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+      <span style="${t[i.k] ? 'text-decoration:line-through;color:#A6937F' : ''}">${escHtml(i.text)}${i.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(i.sysName)} — ${escHtml(i.g)}</span></span></label>`).join('')}
+    <div style="font-size:11px;color:#7A9AA6;margin-top:4px">Ticks here tick the OSCE checklist too (Medicine → OSCE).</div>
+  </div>`;
+  }
   return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#E8F4F8">
     <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80">🩺 OSCE station · ${escHtml(st.type)}</div>
     <div style="font-size:13px;font-weight:700;margin:2px 0 4px">${escHtml(st.title)}</div>
@@ -14976,6 +15232,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('plan_results')) safe(() => { renderPlanTargets(); _refreshPlan(); renderTrainingTodo(); });
   if (updated.includes('session_times')) safe(_refreshPlan);
   if (['journal_factors', 'blood_results', 'bio_profile'].some(k => updated.includes(k))) safe(renderInsights);
+  if (updated.includes('osce_ticks')) { safe(renderOsceChecklist); safe(_refreshPlan); }
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });
