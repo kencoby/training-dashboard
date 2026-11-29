@@ -1622,7 +1622,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
   <div class="sub-tab-pane" id="sub-tab-med-osce">
 <div class="section">
 <h2>🩺 OSCE Station Checklist</h2>
-<div class="sub" style="margin-bottom:12px">Every station from your list, by system. Each revision day also gets 3 stations that match its topics (on the day's UKMLA card and as a 30-min block in the day plan).</div>
+<div class="sub" style="margin-bottom:12px">Every station from your list, by system. Each revision day also gets stations that match its topics (on the day's UKMLA card and as a block in the day plan); every ★ station is scheduled before the exam. Ticking a condition in your UKMLA revision ticks the matching condition here.</div>
 <div id="osce-checklist"></div>
 </div>
   </div>
@@ -6953,6 +6953,7 @@ function toggleUkmlaItem(date, idx) {
   arr[idx] = !arr[idx];
   progress[date] = arr;
   saveUkmlaProgress(progress);
+  try { const day = UKMLA_REVISION_PLAN.find(d => d.date === date); if (day) osceSyncFromRevision(ukmlaFlatItems(day)[idx], arr[idx]); } catch {}
   if (typeof _refreshPlan === 'function') _refreshPlan();
   renderUkmlaDay(date);
   renderUkmlaSummary();
@@ -7103,34 +7104,48 @@ function _osceStationsFor(spec) {
   const list = OSCE_ITEMS.filter(i => i.sys === sys && i.g !== 'Conditions' && (!grp || i.g === grp) && !/^Any condition/.test(i.text));
   return [...list.filter(i => i.top), ...list.filter(i => !i.top)]; // most important first
 }
-// Walk the revision days in order and hand each one the next stations for its
-// topics (cycling round when a system's list runs out). Depends only on the
-// plan, not on ticks, so a day's stations don't shuffle when you tick them.
+// Every ★ station is scheduled: each system's ★ stations are shared out over
+// all the revision days (first, second and third pass) that cover that system.
+// Days with fewer than 3 then top up with the next non-★ stations. Depends
+// only on the plan, not on ticks, so a day's stations don't shuffle as you tick.
 let _osceByDay = null, _osceByDayKey = '';
 function osceStationsByDay() {
   const plan = (typeof UKMLA_REVISION_PLAN !== 'undefined') ? UKMLA_REVISION_PLAN : [];
   const key = plan.map(d => d.date + (d.ids || []).join(',')).join(';');
   if (_osceByDay && key === _osceByDayKey) return _osceByDay;
-  const cursor = {}, out = {};
+  const daySpecs = {}, apps = {};
   plan.forEach(day => {
-    const systems = [];
+    const specs = [];
     (day.ids || []).forEach(id => {
       const b = UKMLA_BLOCKS.find(x => x.id === String(id).replace(/^p\d:/, ''));
-      if (b) (OSCE_FOR_SYSTEM[b.system] || []).forEach(s => { if (!systems.includes(s)) systems.push(s); });
+      if (b) (OSCE_FOR_SYSTEM[b.system] || []).forEach(sp => { if (!specs.includes(sp)) specs.push(sp); });
     });
-    if (!systems.length) return;
-    const picked = [];
-    for (let round = 0; picked.length < OSCE_PER_DAY && round < OSCE_PER_DAY * 2; round++) {
-      systems.forEach(spec => {
-        if (picked.length >= OSCE_PER_DAY) return;
-        const list = _osceStationsFor(spec); if (!list.length) return;
-        const c = cursor[spec] || 0;
-        const st = list[c % list.length];
-        cursor[spec] = c + 1;
-        if (!picked.includes(st)) picked.push(st);
-      });
-    }
-    out[day.date] = picked;
+    if (!specs.length) return;
+    daySpecs[day.date] = specs;
+    specs.forEach(sp => (apps[sp] = apps[sp] || []).push(day.date));
+  });
+  // Give each ★ station to whichever of its system's days has the fewest so
+  // far (earliest on a tie), so the load evens out across the whole plan.
+  const out = {}, restCursor = {};
+  Object.keys(daySpecs).forEach(ds => { out[ds] = []; });
+  const queue = [];
+  Object.keys(apps).forEach(sp => _osceStationsFor(sp).filter(i => i.top).forEach((st, n) => queue.push({ sp, st, n })));
+  queue.sort((a, b) => a.n - b.n); // interleave systems so no one system grabs the light days first
+  queue.forEach(({ sp, st }) => {
+    if (Object.values(out).some(a => a.includes(st))) return;
+    const ds = apps[sp].slice().sort((a, b) => out[a].length - out[b].length || a.localeCompare(b))[0];
+    out[ds].push(st);
+  });
+  Object.keys(out).sort().forEach(ds => {
+    const picked = out[ds];
+    for (let round = 0; picked.length < OSCE_PER_DAY && round < 6; round++) daySpecs[ds].forEach(sp => {
+      if (picked.length >= OSCE_PER_DAY) return;
+      const rest = _osceStationsFor(sp).filter(i => !i.top); if (!rest.length) return;
+      const c = restCursor[sp] || 0; restCursor[sp] = c + 1;
+      const st = rest[c % rest.length]; if (!picked.includes(st)) picked.push(st);
+    });
+    // keep each day's stations in checklist order (history → exam → skills …)
+    picked.sort((a, b) => OSCE_ITEMS.indexOf(a) - OSCE_ITEMS.indexOf(b));
   });
   _osceByDay = out; _osceByDayKey = key;
   return out;
@@ -7157,7 +7172,7 @@ function renderOsceChecklist() {
   const esc = s => (typeof escHtml === 'function' ? escHtml(s) : s);
   const row = i => `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 2px;font-size:13px;cursor:pointer">
       <input type="checkbox" ${ticks[i.k] ? 'checked' : ''} onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
-      <span style="${ticks[i.k] ? 'text-decoration:line-through;color:#A6937F' : 'color:#4A3B2E'}">${esc(i.text)}${i.top ? ' <span style="color:#0e7a6a" title="Most important">★</span>' : ''}</span></label>`;
+      <span style="${ticks[i.k] ? 'text-decoration:line-through;color:#A6937F' : 'color:#4A3B2E'}">${esc(i.text)}${i.top ? ' <span style="color:#0e7a6a" title="Most important">★</span>' : ''}</span>${ticks[i.k] === 'r' ? ' <span style="font-size:10px;color:#7c3aed;white-space:nowrap">from revision</span>' : ''}</label>`;
   const chip = (f, label) => `<button onclick="osceSetFilter('${f}')" style="border:1px solid ${_osceFilter === f ? '#0e5a66' : '#E5DACB'};background:${_osceFilter === f ? '#0e5a66' : '#fff'};color:${_osceFilter === f ? '#fff' : '#7A6656'};border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer">${label}</button>`;
   let sections = '';
   OSCE_DATA.forEach(([id, name, isNew, groups]) => {
@@ -7194,6 +7209,91 @@ function renderOsceChecklist() {
     <div class="sub" style="margin-top:6px">★ = comes up most often. Ticks sync across your devices; ticks made in the original checklist page stayed in that browser, so re-tick anything you'd done there.</div>`;
 }
 
+// Revision → OSCE: ticking a condition in the UKMLA plan ticks the matching
+// condition in the OSCE checklist (stored as 'r' so it can be undone). Keys are
+// "system|condition"; values are the starts of UKMLA content-map items.
+const OSCE_REV_MAP = {
+  'cvs|Atherosclerotic disease': ['Ischaemic heart disease', 'Hyperlipidaemia'], 'cvs|Angina and ACS': ['Acute coronary syndromes', 'Ischaemic heart disease'],
+  'cvs|Infective endocarditis': ['Infective endocarditis'], 'cvs|Heart failure (incl. congestive)': ['Heart failure'], 'cvs|DVT / PE': ['Deep vein thrombosis', 'Pulmonary embolism'],
+  'cvs|Murmurs (general)': ['Aortic valve disease', 'Mitral valve disease', 'Right heart valve disease'], 'cvs|Mitral stenosis': ['Mitral valve disease'], 'cvs|Mitral regurgitation': ['Mitral valve disease'],
+  'cvs|Aortic stenosis': ['Aortic valve disease'], 'cvs|Aortic regurgitation': ['Aortic valve disease'], 'cvs|Aortic aneurysm': ['Aortic aneurysm'], 'cvs|AF': ['Tachyarrhythmias'],
+  'cvs|VSD': ['Congenital heart disease'], 'cvs|Hypertension': ['Hypertension (essential'], 'cvs|Pericarditis': ['Pericardial disease'], 'cvs|Peripheral vascular disease': ['Peripheral vascular disease'],
+  'cvs|Varicose veins': ['Venous insufficiency'],
+  'resp|Lung cancer': ['Lung cancer'], 'resp|Asthma': ['Asthma'], 'resp|COPD': ['Chronic obstructive pulmonary disease'], 'resp|Restrictive lung disease (e.g. pulmonary fibrosis)': ['Interstitial lung disease'],
+  'resp|Bronchiectasis': ['Bronchiectasis'], 'resp|Pleural effusion': ['Pleural effusion'], 'resp|SVC obstruction': ['Superior vena cava obstruction'], 'resp|TB': ['Tuberculosis'], 'resp|Pneumonia': ['Pneumonia'],
+  'resp|Acid–base balance': ['Acid-base abnormality'], 'resp|Pneumothorax': ['Pneumothorax'], 'resp|Obstructive sleep apnoea': ['Obstructive sleep apnoea'],
+  'gi|Acute liver disease': ['Liver failure', 'Hepatitis'], 'gi|Chronic liver disease': ['Chronic liver disease', 'Alcohol related liver disease', 'Metabolic dysfunction'], 'gi|Hepatitis': ['Hepatitis'],
+  'gi|Ascites': ['Ascites'], 'gi|Biliary disease (gallstones, cholecystitis, cholangitis, PSC)': ['Gallstones', 'Cholecystitis', 'Acute cholangitis'], 'gi|Jaundice': ['Gallstones', 'Hepatitis'],
+  'gi|Pancreatitis': ['Acute pancreatitis', 'Chronic pancreatitis'], 'gi|Pancreatic cancer': ['Pancreatic cancer'], 'gi|Gastric cancer': ['Gastric cancer'], "gi|GORD / Barrett's": ['Gastro-oesophageal reflux'],
+  'gi|Haematemesis': ['Gastrointestinal bleeding', 'Mallory-Weiss', 'Variceal disease'], 'gi|Peptic ulcer': ['Peptic ulcer'], 'gi|Hiatus hernia': ['Hiatus hernia'], 'gi|IBD': ['Inflammatory bowel disease'],
+  'gi|Coeliac disease': ['Coeliac disease'], 'gi|Diarrhoea': ['Infectious diarrhoea', 'Infectious colitis'], 'gi|IBS': ['Irritable bowel syndrome'], 'gi|Haemorrhoids and anorectal disorders': ['Haemorrhoids', 'Anal fissure', 'Perianal abscesses'],
+  'gi|Rectal bleeding': ['Gastrointestinal bleeding'], 'gi|Colorectal cancer': ['Colorectal cancer'], 'gi|Diverticular disease': ['Diverticular disease'],
+  'gi|Acute abdomen (ectopic, appendicitis, obstruction, peritonitis)': ['Appendicitis', 'Intestinal obstruction', 'Peritonitis', 'Gastrointestinal perforation'], 'gi|Hernia': ['Hernias'], 'gi|Weight gain / loss': ['Obesity', 'Malnutrition'],
+  'renal|Chronic kidney disease': ['Chronic kidney disease'], 'renal|Acute kidney injury': ['Acute kidney injury'], 'renal|Nephrotic syndrome': ['Nephrotic syndrome'], 'renal|Nephritic syndrome': ['Glomerulonephritis', 'IgA vasculitis'],
+  'renal|Haematuria': ['Bladder cancer', 'Glomerulonephritis'], 'renal|Urinary retention': ['Urinary retention'], 'renal|Dysuria / UTI': ['Urinary tract infection', 'Pyelonephritis'],
+  'renal|Electrolyte disturbances': ['Hyperkalaemia', 'Hyponatraemia'], 'renal|Calcium / vitamin D disturbances': ['Hypercalcaemia', 'Vitamin D deficiency'], 'renal|Renal cell carcinoma': ['Renal cancer'],
+  'renal|Transitional cell carcinoma': ['Bladder cancer'], 'renal|BPH / prostate cancer': ['Benign prostatic hyperplasia', 'Prostate cancer'], 'renal|Testicular cancer': ['Testicular cancer'],
+  'renal|Testicular disease': ['Testicular torsion', 'Hydrocoele', 'Prostatitis, epididymitis'], 'renal|Disorders of micturition': ['Urinary incontinence'], 'renal|Renal stones': ['Urinary tract calculi'],
+  'endo|Diabetes': ['Diabetes mellitus'], "endo|Hyperthyroidism / Graves'": ['Hyperthyroidism', 'Graves disease'], 'endo|Hypothyroidism': ['Hypothyroidism'], "endo|Cushing's syndrome": ['Cushing syndrome'],
+  "endo|Addison's disease": ['Adrenal insufficiency'], 'endo|Acromegaly': ['Acromegaly'], 'endo|Parathyroid disease': ['Hyperparathyroidism'], 'endo|DKA and HHS': ['Diabetic ketoacidosis', 'Hyperosmolar hyperglycaemic'],
+  'endo|Hypoglycaemia': ['Hypoglycaemia'],
+  'msk|Rheumatoid arthritis': ['Rheumatoid arthritis'], 'msk|Osteoarthritis': ['Osteoarthritis'], 'msk|SLE': ['Systemic lupus'], 'msk|Scleroderma / CREST': ['Scleroderma'], 'msk|Gout': ['Crystal arthropathy'],
+  'msk|Back pain': ['Lower back pain', 'Intervertebral disc'], 'msk|Fractures (esp. neck of femur)': ['Fracture(s)'], 'msk|Osteoporosis': ['Osteoporosis'], 'msk|Osteomyelitis': ['Osteomyelitis'],
+  'msk|Compartment syndrome': ['Complications of fractures'], 'msk|Septic arthritis': ['Septic arthritis'], 'msk|PMR / GCA': ['Polymyalgia rheumatica', 'Giant cell arteritis'], 'msk|Ankylosing spondylitis': ['Seronegative spondyloarthropathies'],
+  'neuro|Stroke': ['Stroke'], 'neuro|TIA': ['Transient ischaemic'], 'neuro|Multiple sclerosis': ['Multiple sclerosis'], 'neuro|MND': ['Motor neurone'], "neuro|Parkinson's disease": ['Parkinsonism'],
+  'neuro|Myotonic dystrophy': ['Muscular dystrophies'], 'neuro|Myasthenia gravis': ['Myasthenia gravis'], 'neuro|Peripheral neuropathy': ['Peripheral neuropathy'], 'neuro|Myopathy': ['Muscular dystrophies', 'Polymyositis'],
+  'neuro|Brain tumour': ['Brain tumours'], 'neuro|Headache / facial pain': ['Primary headache', 'Trigeminal neuralgia'], 'neuro|Epilepsy / falls': ['Epilepsy'], 'neuro|Facial nerve (VII) lesion': ['Bell palsy'],
+  'neuro|Peripheral nerve lesions': ['Peripheral nerve injuries'], 'neuro|Meningitis': ['Meningitis'], 'neuro|Subarachnoid haemorrhage': ['Subarachnoid haemorrhage'], 'neuro|Guillain–Barré syndrome': ['Guillain-Barré'],
+  'eyes|Hemianopias': ['Visual field defects'], 'eyes|Scotoma': ['Visual field defects'], 'eyes|Tunnel vision': ['Visual field defects'], 'eyes|Thyroid eye disease': ['Graves disease'],
+  'eyes|Diabetic eye changes': ['Diabetic retinopathy'], 'eyes|Hypertensive eye changes': ['Hypertensive retinopathy'], 'eyes|Papilloedema': ['Papilloedema'], 'eyes|Acute angle-closure glaucoma': ['Acute glaucoma'],
+  'eyes|Uveitis': ['Inflammatory conditions of the eye'], 'eyes|Conjunctivitis': ['Conjunctivitis'], 'eyes|Retinal detachment': ['Retinal detachment'], 'eyes|Retinal artery / vein occlusion': ['Central retinal arterial', 'Central retinal vein'],
+  'eyes|Cataract': ['Cataracts'], 'eyes|Age-related macular degeneration': ['Macular degeneration'],
+  'ent|Otitis media': ['Otitis media'], 'ent|Otitis externa': ['Otitis externa'], 'ent|Facial nerve palsy': ['Bell palsy'], 'ent|Tonsillitis / quinsy': ['Pharyngitis', 'Quinsy'],
+  'ent|BPPV and vestibular causes of vertigo': ['Benign paroxysmal positional vertigo', 'Labyrinthitis', 'Ménière'], 'ent|Head and neck cancer': ['Head and neck cancer'],
+  'derm|Melanoma': ['Malignant/ pre-malignant skin'], 'derm|BCC': ['Malignant/ pre-malignant skin'], 'derm|SCC': ['Malignant/ pre-malignant skin'], 'derm|Eczema': ['Atopic dermatitis'], 'derm|Psoriasis': ['Psoriasis'],
+  'derm|Venous vs arterial ulcers': ['Skin ulcers'], 'derm|Cellulitis': ['Cellulitis'],
+  'psych|Anxiety': ['Generalised anxiety', 'Panic disorder'], 'psych|Depression': ['Depression'], 'psych|Bipolar disorder': ['Bipolar'], 'psych|Schizophrenia': ['Schizophrenia'], 'psych|Anorexia nervosa / bulimia': ['Eating disorders'],
+  'psych|Substance misuse': ['Substance use disorder', 'Alcohol withdrawal'], 'psych|Dementia': ['Dementias'], 'psych|Delirium': ['Delirium'],
+  'haem|Anaemia': ['Anaemia', 'Vitamin B12'], 'haem|Lymphoproliferative disease': ['Lymphoma', 'Leukaemia', 'Multiple myeloma'], 'haem|Myeloproliferative disease': ['Myeloproliferative', 'Polycythaemia'],
+  'haem|Coagulation disorders': ['Coagulation disorders'], 'haem|Blood transfusion and products': ['Transfusion reactions', 'Blood transfusion:'], 'haem|Sickle cell disease': ['Sickle cell'], 'haem|Neutropenic sepsis': ['Neutropenia'],
+  'og|Breast lumps': ['Breast cysts', 'Fibroadenoma', 'Breast abscess'], 'og|Breast cancer': ['Breast cancer'], 'og|Cervical cancer': ['Cervical cancer'], 'og|Endometrial cancer': ['Endometrial cancer'], 'og|Ovarian cancer': ['Ovarian cancer'],
+  'og|Drugs in pregnancy': ['Prescribing in renal, hepatic impairment, pregnancy'], 'og|Infertility': ['Infertility'], 'og|Menopause': ['Menopause'], 'og|Pregnancy and delivery (normal and abnormal)': ['Complications of labour'],
+  'og|STIs': ['Chlamydia', 'Gonorrhoea', 'Syphilis'], 'og|Incontinence': ['Urinary incontinence'], 'og|Ectopic pregnancy and miscarriage': ['Ectopic pregnancy', 'Miscarriage'], 'og|Pre-eclampsia': ['Hypertension in pregnancy'],
+  'og|Gestational diabetes': ['Diabetes in pregnancy'], 'og|Postpartum haemorrhage': ['Postpartum haemorrhage'], 'og|Hyperemesis gravidarum': ['Hyperemesis gravidarum'], 'og|PCOS': ['Polyendocrine Metabolic Ovarian'],
+  'og|Endometriosis': ['Endometriosis'], 'og|Fibroids': ['Fibroids'], 'og|Prolapse': ['Vaginal prolapse'],
+  'paeds|Acne': ['Acne vulgaris'], 'paeds|Allergy': ['Allergic disorder', 'Cow milk protein'], 'paeds|Burns': ['Burns'], 'paeds|Cerebral palsy': ['Cerebral palsy'], 'paeds|Childhood cancers': ['Childhood cancer'],
+  'paeds|Chromosomal disorders': ['Down syndrome', 'Turner syndrome', 'Klinefelter'], 'paeds|Congenital malformations': ['Congenital heart disease', 'Neonatal surgical'], 'paeds|Cystic fibrosis': ['Cystic fibrosis'],
+  'paeds|Respiratory tract infection': ['Bronchiolitis', 'Croup', 'Whooping cough', 'Upper respiratory tract'], 'paeds|Growth disorders': ['Faltering growth'], 'paeds|Feeding': ['Cow milk protein', 'Faltering growth'],
+  'paeds|Learning disorders': ['Attention deficit', 'Autism spectrum'], 'paeds|Vomiting / diarrhoea': ['Infectious diarrhoea'], 'paeds|Malabsorption': ['Malabsorption', 'Coeliac'],
+  'paeds|Jaundice': ['Neonatal jaundice', 'Biliary atresia'], 'paeds|Non-accidental injury': ['Non-accidental'], 'paeds|UTI / incontinence': ['Urinary tract infection'], 'paeds|Bronchiolitis': ['Bronchiolitis'],
+  'paeds|Croup': ['Croup'], 'paeds|Meningitis and sepsis': ['Meningitis', 'Sepsis'], 'paeds|Intussusception': ['Neonatal surgical'], 'paeds|Pyloric stenosis': ['Neonatal surgical']
+};
+function _osceRevMatches(text) {
+  const t = String(text || '').toLowerCase();
+  return Object.entries(OSCE_REV_MAP).filter(([, pre]) => pre.some(p => t.startsWith(p.toLowerCase()))).map(([k]) => {
+    const [sys, cond] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+    return sys + '|Conditions|' + cond;
+  });
+}
+// Called after a UKMLA item is ticked/unticked.
+function osceSyncFromRevision(text, on) {
+  const keys = _osceRevMatches(text); if (!keys.length) return;
+  const t = getOsceTicks();
+  let changed = false;
+  if (on) keys.forEach(k => { if (!t[k]) { t[k] = 'r'; changed = true; } });
+  else {
+    // Only undo ticks that came from revision, and only if no other ticked
+    // revision item still covers that condition.
+    const prog = getUkmlaProgress(), stillTicked = new Set();
+    UKMLA_REVISION_PLAN.forEach(day => { const arr = prog[day.date] || []; ukmlaFlatItems(day).forEach((it, i) => { if (arr[i]) _osceRevMatches(it).forEach(k => stillTicked.add(k)); }); });
+    keys.forEach(k => { if (t[k] === 'r' && !stillTicked.has(k)) { delete t[k]; changed = true; } });
+  }
+  if (!changed) return;
+  localStorage.setItem('osce_ticks', JSON.stringify(t));
+  if (typeof syncPush === 'function') try { syncPush('osce_ticks', t); } catch {}
+  try { renderOsceChecklist(); } catch {}
+}
+
 // ── OSCE station of the day ──────────────────────────────────────────────────
 // One CPSA-style station per revision day, chosen to practise that day's
 // topics (12-min station format). Shown on the day's UKMLA card, next to the
@@ -7221,7 +7321,7 @@ function ukmlaOsceFor(ds) {
   if (UKMLA_OSCE_STATIONS[ds]) return UKMLA_OSCE_STATIONS[ds]; // old plan days
   const st = (typeof osceStationsOn === 'function') ? osceStationsOn(ds) : [];
   if (!st.length) return null;
-  return { type: 'Practice stations', title: st.map(i => i.text.replace(/ \(.*\)$/, '')).join(' · '), focus: st.map(i => `${i.sysName} — ${i.g}: ${i.text}`), stations: st, mins: 30 };
+  return { type: 'Practice stations', title: st.map(i => i.text.replace(/ \(.*\)$/, '')).join(' · '), focus: st.map(i => `${i.sysName} — ${i.g}: ${i.text}`), stations: st, mins: Math.min(60, Math.max(20, st.length * 10)) };
 }
 function _osceDoneOn(ds) {
   try {
