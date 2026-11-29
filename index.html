@@ -9373,7 +9373,9 @@ const PB_KNOWN = {
   '10km':          { time: 43 * 60 + 46,          date: '2026-06-07' },
   'Half Marathon': { time: 3600 + 35 * 60 + 14,   date: '2026-06-07' },
 };
-const PB_EFFORT_NAME = { '5km': '5k', '10km': '10k', 'Half Marathon': 'Half-Marathon', 'Marathon': 'Marathon' };
+// Strava's best_efforts names ("5K", "10K", "Half-Marathon") — capitalised, so
+// the lookups below match them exactly (a lower-case "5k" never matched before).
+const PB_EFFORT_NAME = { '5km': '5K', '10km': '10K', 'Half Marathon': 'Half-Marathon', 'Marathon': 'Marathon' };
 function _bestEffortsCache() { try { return JSON.parse(localStorage.getItem('strava_best_efforts')) || {}; } catch { return {}; } }
 function getRunPB(label) {
   const cands = [];
