@@ -2741,7 +2741,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -3173,11 +3173,7 @@ function renderHomeFocus() {
       const total = groups.reduce((n, g) => n + g.items.length, 0), done = ticked.filter(Boolean).length;
       html += lbl(`📚 Today's revision <span style="font-weight:500;text-transform:none;letter-spacing:0;color:#bbb">${done}/${total}</span>`);
       html += `<div style="font-size:12px;font-weight:600;margin-bottom:4px">${escHtml(day.label)}</div>`;
-      let i = 0;
-      groups.forEach(g => {
-        if (g.subject) html += `<div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:#A6937F;margin:8px 0 2px">${escHtml(g.subject)}</div>`;
-        g.items.forEach(it => { const idx = i++; html += row(!!ticked[idx], `toggleUkmlaItem('${ds}',${idx})`, escHtml(it)); });
-      });
+      html += ukmlaDayStepsHtml(ds);
     }
   } catch {}
   el.innerHTML = html ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #FBF1E7">${html}</div>` : '';
@@ -5532,12 +5528,29 @@ function planDay(ds, opts = {}) {
   // revision queue
   const day = (typeof UKMLA_REVISION_PLAN !== 'undefined') ? UKMLA_REVISION_PLAN.find(d => d.date === ds) : null;
   const queue = [];
+  let _ankiItem = null;
   if (day) {
     const groups = (typeof ukmlaGroups === 'function') ? ukmlaGroups(day) : day.groups;
     const ticked = (typeof getUkmlaProgress === 'function' ? getUkmlaProgress()[ds] : null) || [];
     const movedOut = new Set(_pm.rev.filter(r => r.from === ds).map(r => r.idx));
     let fi = 0;
-    groups.forEach(g => g.items.forEach(it => { const i = fi++; if (!ticked[i] && !movedOut.has(i)) queue.push(g.subject ? { text: it, min: STUDY_DAY.perTopic, ref: { date: ds, idx: i } } : { text: it, min: STUDY_DAY.questionSet, set: true, ref: { date: ds, idx: i } }); }));
+    let topicsLeft = 0;
+    groups.forEach(g => g.items.forEach(it => {
+      const i = fi++;
+      if (g.subject === UKMLA_ANKI_SUBJECT) { if (!ticked[i]) _ankiItem = { text: it, min: 30, ref: { date: ds, idx: i } }; return; }
+      if (ticked[i] || movedOut.has(i)) return;
+      if (g.subject === UKMLA_Q_SUBJECT || !g.subject) queue.push({ text: it, min: STUDY_DAY.questionSet, set: true, ref: { date: ds, idx: i } });
+      else { queue.push({ text: it, min: STUDY_DAY.perTopic, ref: { date: ds, idx: i } }); topicsLeft++; }
+    }));
+    // ② deep dive sits between the topics and the question set
+    if (groups.some(g => g.subject === UKMLA_Q_SUBJECT) && !ukmlaDeepDone(ds)) {
+      const flagged = ukmlaDeepFor(ds);
+      if (flagged.length || topicsLeft) {
+        const qi = queue.findIndex(x => x.set);
+        const it = { text: flagged.length ? `Deep dive: ${flagged.map(f => f.text.replace(/ \(.*$/, '')).join(', ')}` : 'Deep dive: topics you flag', min: Math.min(60, Math.max(30, flagged.length * 15)), deep: true };
+        if (qi < 0) queue.push(it); else queue.splice(qi, 0, it);
+      }
+    }
   }
   // topics moved here from another day (Missed → move), first
   try {
@@ -5557,10 +5570,13 @@ function planDay(ds, opts = {}) {
   const _revTail = _freeAll.filter(([a, b]) => b > REV_BY).map(([a, b]) => [Math.max(a, REV_BY), b]);
   let _revUsed = 0;
   const REV_CAP = shiftDay ? 60 : Infinity; // shift day: an hour of revision at most
+  let _revAfter = 0; // each revision block starts after the last, so the steps stay in order
   while (queue.length && _revUsed < REV_CAP) {
     const need = queue[0].min;
-    const inPeak = free.map(([s, e]) => { const p = _peaks.find(pk => Math.max(s, pk.s) + need <= Math.min(e, pk.e)); return p ? [Math.max(s, p.s), e, s, p] : null; }).find(Boolean);
-    let slot0 = inPeak ? [inPeak[0], inPeak[1]] : free.find(([s, e]) => e - s >= need);
+    const _fa = free.map(([s, e]) => [Math.max(s, _revAfter), e]).filter(([s, e]) => e - s >= need);
+    // Only the first block jumps to an energy peak; after that, carry straight on.
+    const inPeak = _revAfter ? null : _fa.map(([s, e]) => { const p = _peaks.find(pk => Math.max(s, pk.s) + need <= Math.min(e, pk.e)); return p ? [Math.max(s, p.s), e, s, p] : null; }).find(Boolean);
+    let slot0 = inPeak ? [inPeak[0], inPeak[1]] : _fa[0];
     if (!slot0) break;
     const _peakNote = inPeak ? inPeak[3].label.toLowerCase() : null;
     let room = Math.min(90, REV_CAP - _revUsed, (inPeak ? Math.min(slot0[1], inPeak[3].e + 30) : slot0[1]) - slot0[0]);
@@ -5570,7 +5586,12 @@ function planDay(ds, opts = {}) {
     if (!items.length) break;
     const got = take(used, c => c.find(x => x[0] === slot0[0] && x[1] === slot0[1]) || c[0], slot0[0]);
     if (!got) break;
-    blocks.push({ s: got[0], e: got[1], title: items.some(i => i.set) && items.length === 1 ? '📝 30 Passmedicine questions' : '📚 Revision', items, type: 'revision', peak: _peakNote });
+    _revAfter = got[1];
+    const _kinds = [];
+    if (items.some(i => !i.set && !i.deep)) _kinds.push('📚 Topics');
+    if (items.some(i => i.deep)) _kinds.push('🔍 Deep dive');
+    if (items.some(i => i.set)) _kinds.push('📝 30 questions');
+    blocks.push({ s: got[0], e: got[1], title: _kinds.join(' · ') || '📚 Revision', items, type: 'revision', peak: _peakNote });
     _revUsed += used;
     // short break after a revision block
     free = free.map(([a, b]) => a === got[1] ? [a + 15, b] : [a, b]).filter(([a, b]) => b - a >= 20);
@@ -5582,10 +5603,19 @@ function planDay(ds, opts = {}) {
     const stations = own.concat(_pm.osce.filter(r => r.to === ds && r.from !== ds).map(r => r.from))
       .map(from => ({ from, st: (typeof ukmlaOsceFor === 'function') ? ukmlaOsceFor(from) : null })).filter(x => x.st);
     if (stations.length && !_osceDoneOn(ds)) stations.forEach(({ from, st }) => {
-      const got = take(st.mins || 20, c => c[0]);
+      const got = take(st.mins || 20, c => c[0], _revAfter); // ④ after the revision blocks
       blocks.push(got ? { s: got[0], e: got[1], title: `🩺 OSCE: ${st.title}`, type: 'osce', station: st, osceFrom: from }
                       : { s: null, e: null, title: `🩺 OSCE: ${st.title}`, type: 'osce', station: st, osceFrom: from });
     });
+  } catch {}
+  // ⑤ Evening Anki: 30 min from 20:00 (or the latest free slot), until ticked.
+  try {
+    if (_ankiItem) {
+      const pickEve = c => { const x = c.map(([a, b, ...r]) => [Math.max(a, 20 * 60), b, ...r]).find(([a, b]) => b - a >= 30); return x || null; };
+      const got = take(30, pickEve, Math.max(20 * 60, _revAfter)) || take(30, c => c[c.length - 1], _revAfter);
+      blocks.push(got ? { s: got[0], e: got[1], title: '🧠 Evening Anki', items: [_ankiItem], type: 'revision' }
+                      : { s: null, e: null, title: '🧠 Evening Anki', items: [_ankiItem], type: 'revision' });
+    }
   } catch {}
   // Walking pad top-up (10–30 min) on low-mileage days, or when today's steps are behind.
   try {
@@ -5636,7 +5666,7 @@ function planBlocksHtml(plan, opts = {}) {
       sub = ['suggested', !st && b.session.title ? b.session.title : '', b.session.optional ? 'optional' : '', b.session.swappedFrom ? `instead of ${b.session.swappedFrom} (${b.session.lateSwap ? 'no slot before 16:30' : b.session.swapWhy || 'short sleep'})` : '', b.session.chosenTime ? `🕒 ${typeof b.session.chosenTime === 'string' ? b.session.chosenTime : 'your time'}` : '', b.session.lateSwap && !b.session.swappedFrom ? 'kept lighter — no slot before 16:30' : '', b.session.lighter ? 'go lighter — short sleep' : '', st ? st.title : '', shoe ? `👟 ${shoe.short}` : '', b.rain != null ? `${b.rain}% rain` : ''].filter(Boolean).join(' · ');
     }
     if (b.type === 'training-unplaced') sub = b.why || 'no free slot today — move it to another day';
-    if (b.type === 'revision') sub = 'suggested · ' + (b.peak ? `⚡ ${b.peak} · ` : '') + b.items.map(i => i.set && !i.catchup && !i.moved ? '30 questions' : i.text).join(', ');
+    if (b.type === 'revision') sub = (b.title === '🧠 Evening Anki' ? '' : 'suggested · ') + (b.peak ? `⚡ ${b.peak} · ` : '') + b.items.filter(i => !(i.set && !i.catchup && !i.moved)).map(i => i.text.replace(/^Deep dive: /, '')).join(', ');
     if (b.type === 'task') sub = [`${b.len} min`, b.task && b.task.revSwap ? 'revision swapped in' : '', b.after || ''].filter(Boolean).join(' · ');
     if (b.type === 'task-unplaced') sub = b.why;
     if (b.type === 'daylist') sub = b.s == null ? b.why : [`${b.item.dur || 15} min`, b.session ? `your list: “${escHtml(b.item.text)}”` : 'your list', b.during ? `during ${escHtml(b.during)}` : ''].filter(Boolean).join(' · ');
@@ -6864,12 +6894,30 @@ function _ukmlaSetText(day) {
   const names = day.groups.filter(g => g.subject && /High Yield/.test(g.subject)).map(g => g.subject.replace(/\s*—\s*High Yield/, ''));
   const name = names.length ? [...new Set(names)].join(' & ') : null;
   return name && name !== 'Recap'
-    ? `30 Passmedicine questions – ${name} only + Anki reviews`
-    : '30 Passmedicine questions – mixed, all systems + Anki reviews';
+    ? `30 Passmedicine questions – ${name}`
+    : '30 Passmedicine questions – mixed, all systems';
 }
+// Evening Anki: due reviews plus cards for today's and the last two revision days' topics.
+function _ukmlaAnkiText(day) {
+  const i = UKMLA_REVISION_PLAN.indexOf(day);
+  const recent = UKMLA_REVISION_PLAN.slice(0, i + 1).filter(d => (d.ids || []).length).slice(-3);
+  const names = [];
+  recent.reverse().forEach(d => d.groups.forEach(g => { if (g.subject && /High Yield/.test(g.subject)) { const n = g.subject.replace(/\s*—\s*High Yield.*$/, ''); if (!names.includes(n)) names.push(n); } }));
+  return `Anki – due reviews + cards for ${names.length ? names.join(', ') : "today's topics"}`;
+}
+// Revision day order: ① topics (Geeky Medics) → ② deep dive on flagged topics →
+// ③ 30 mixed questions on the specialty → ④ OSCE stations → ⑤ evening Anki.
+const UKMLA_Q_SUBJECT = 'Mixed questions', UKMLA_ANKI_SUBJECT = 'Evening Anki';
 function ukmlaGroups(day) {
-  let groups = day.groups.map(g => g.items.includes('Mixed Passmedicine set + Anki reviews')
-    ? { ...g, items: g.items.map(it => it === 'Mixed Passmedicine set + Anki reviews' ? _ukmlaSetText(day) : it) } : g);
+  let groups = [];
+  day.groups.forEach(g => {
+    if (g.items.includes('Mixed Passmedicine set + Anki reviews')) {
+      const rest = g.items.filter(it => it !== 'Mixed Passmedicine set + Anki reviews');
+      if (rest.length) groups.push({ ...g, items: rest });
+      groups.push({ subject: UKMLA_Q_SUBJECT, items: [_ukmlaSetText(day)] });
+      groups.push({ subject: UKMLA_ANKI_SUBJECT, items: [_ukmlaAnkiText(day)] });
+    } else groups.push(g);
+  });
   if (day.date !== UKMLA_RECAP_DATE) return groups;
   const weak = getUkmlaWeakTopics();
   return weak.length ? [...groups, { subject: 'Your weak areas (from scores)', items: weak.map(w => w.text) }] : groups;
@@ -7338,7 +7386,7 @@ function osceStationHtml(ds) {
   if (st.stations) {
     const t = getOsceTicks();
     return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#E8F4F8">
-    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:2px">🩺 OSCE stations for these topics</div>
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:2px">🩺 Stations for these topics</div>
     ${st.stations.map(i => `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
       <input type="checkbox" ${t[i.k] ? 'checked' : ''} onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
       <span style="${t[i.k] ? 'text-decoration:line-through;color:#A6937F' : ''}">${escHtml(i.text)}${i.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(i.sysName)} — ${escHtml(i.g)}</span></span></label>`).join('')}
@@ -7356,25 +7404,89 @@ function tickOsceFromPlan() {
   if (typeof _refreshPlan === 'function') _refreshPlan();
 }
 
+// ── Deep dive: topics flagged (⚑) while revising ──────────────────────────
+// 'ukmla_deepdive' = { date: { flags: [topic text], done: bool } }. A day's deep
+// dive also picks up flags from earlier days whose deep dive wasn't done.
+function _ukmlaDeep() { try { return JSON.parse(localStorage.getItem('ukmla_deepdive')) || {}; } catch { return {}; } }
+function _ukmlaSaveDeep(d) {
+  localStorage.setItem('ukmla_deepdive', JSON.stringify(d));
+  if (typeof syncPush === 'function') try { syncPush('ukmla_deepdive', d); } catch {}
+}
+function ukmlaDeepFor(ds) {
+  const d = _ukmlaDeep(), out = [];
+  Object.keys(d).filter(k => k <= ds && k >= UKMLA_PLAN_START).sort().forEach(k => {
+    if (!(d[k].flags || []).length) return;
+    if (d[k].done && k !== ds) return;
+    d[k].flags.forEach(t => out.push({ date: k, text: t }));
+  });
+  return out;
+}
+function ukmlaDeepDone(ds) {
+  const d = _ukmlaDeep(), pend = ukmlaDeepFor(ds);
+  return !!(d[ds] && d[ds].done) && pend.every(p => p.date === ds);
+}
+function _ukmlaRerender(ds) {
+  try { renderUkmlaDay(ds); } catch {}
+  try { if (typeof _refreshPlan === 'function') _refreshPlan(); } catch {}
+}
+function ukmlaToggleFlag(ds, text) {
+  const d = _ukmlaDeep(), e = d[ds] || { flags: [], done: false };
+  e.flags = e.flags.includes(text) ? e.flags.filter(t => t !== text) : [...e.flags, text];
+  if (e.flags.length || e.done) d[ds] = e; else delete d[ds];
+  _ukmlaSaveDeep(d); _ukmlaRerender(ds);
+}
+function ukmlaToggleDeepDone(ds) {
+  const d = _ukmlaDeep(), now = !ukmlaDeepDone(ds);
+  // marking today's deep dive done also clears the earlier flags it picked up
+  ukmlaDeepFor(ds).forEach(p => { d[p.date] = d[p.date] || { flags: [], done: false }; d[p.date].done = now; });
+  d[ds] = d[ds] || { flags: [], done: false }; d[ds].done = now;
+  _ukmlaSaveDeep(d); _ukmlaRerender(ds);
+}
+// The day's checklist in revision order. Used on the UKMLA page and on Home.
+function ukmlaDayStepsHtml(ds) {
+  const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
+  if (!day) return '';
+  const arr = getUkmlaProgress()[ds] || [];
+  const groups = ukmlaGroups(day);
+  const flags = (_ukmlaDeep()[ds] || {}).flags || [];
+  const q = s => JSON.stringify(s).replace(/"/g, '&quot;');
+  const row = (i, text, flaggable) => {
+    const checked = !!arr[i], fl = flaggable && flags.includes(text);
+    return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px">
+      <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUkmlaItem('${ds}',${i})" style="width:16px;height:16px;flex-shrink:0;cursor:pointer">
+      <span style="flex:1;${checked ? 'text-decoration:line-through;color:#A6937F' : ''}">${escHtml(text)}</span>
+      ${flaggable ? `<button onclick="ukmlaToggleFlag('${ds}',${q(text)})" title="${fl ? 'Remove from deep dive' : 'Flag for a deep dive'}" style="border:none;background:none;cursor:pointer;font-size:13px;padding:0 2px;color:${fl ? '#c2410c' : '#BFAE9A'}">⚑</button>` : ''}
+    </div>`;
+  };
+  const sub = t => `<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#A6937F;margin:8px 0 1px">${escHtml(t)}</div>`;
+  const step = (n, t, note) => `<div style="display:flex;align-items:baseline;gap:6px;margin:14px 0 2px;padding-top:8px;border-top:1px solid #F7ECDE"><span style="font-size:12px;font-weight:800;color:#7c3aed">${n}</span><span style="font-size:13px;font-weight:700;color:#4A3B2E">${t}</span>${note ? `<span style="font-size:11px;color:#A6937F">${note}</span>` : ''}</div>`;
+  let idx = 0;
+  const indexed = groups.map(g => ({ g, start: (idx += g.items.length) - g.items.length }));
+  const isBlockDay = groups.some(g => g.subject === UKMLA_Q_SUBJECT);
+  if (!isBlockDay) return indexed.map(({ g, start }) => (g.subject ? sub(g.subject) : '') + g.items.map((it, j) => row(start + j, it, false)).join('')).join('') + osceStationHtml(ds);
+  const topics = indexed.filter(x => x.g.subject !== UKMLA_Q_SUBJECT && x.g.subject !== UKMLA_ANKI_SUBJECT && !/weak areas/i.test(x.g.subject || ''));
+  const qg = indexed.find(x => x.g.subject === UKMLA_Q_SUBJECT), ag = indexed.find(x => x.g.subject === UKMLA_ANKI_SUBJECT);
+  const others = indexed.filter(x => /weak areas/i.test(x.g.subject || ''));
+  const deep = ukmlaDeepFor(ds), deepDone = ukmlaDeepDone(ds);
+  const deepHtml = deep.length
+    ? deep.map(p => `<div style="font-size:13px;padding:2px 0 2px 24px;${deepDone ? 'text-decoration:line-through;color:#A6937F' : 'color:#4A3B2E'}">⚑ ${escHtml(p.text)}${p.date !== ds ? ` <span style="font-size:11px;color:#A6937F">(from ${new Date(p.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' })})</span>` : ''}</div>`).join('')
+      + `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer"><input type="checkbox" ${deepDone ? 'checked' : ''} onchange="ukmlaToggleDeepDone('${ds}')" style="width:16px;height:16px;flex-shrink:0"><span>Deep dive done</span></label>`
+    : `<div style="font-size:12px;color:#A6937F;padding:2px 0">Tap ⚑ next to any topic above that needs more work — it'll appear here.</div>`;
+  const osce = osceStationHtml(ds).replace(/margin-top:12px;/, 'margin-top:4px;');
+  return step('①', 'Topics', 'Geeky Medics') + topics.map(({ g, start }) => (g.subject ? sub(g.subject.replace(/\s*—\s*/, ' · ')) : '') + g.items.map((it, j) => row(start + j, it, true)).join('')).join('')
+    + step('②', 'Deep dive', 'harder topics you flagged') + deepHtml
+    + step('③', 'Mixed questions', 'whole specialty') + (qg ? qg.g.items.map((it, j) => row(qg.start + j, it, false)).join('') : '')
+    + (osce ? step('④', 'OSCE stations', '') + osce : '')
+    + step(osce ? '⑤' : '④', 'Evening Anki', 'today + previous days') + (ag ? ag.g.items.map((it, j) => row(ag.start + j, it, false)).join('') : '')
+    + others.map(({ g, start }) => sub(g.subject) + g.items.map((it, j) => row(start + j, it, false)).join('')).join('');
+}
 function renderUkmlaDay(dateStr) {
   const day = UKMLA_REVISION_PLAN.find(d => d.date === dateStr);
   if (!day) return;
   const bodyEl = document.getElementById('ukmla-body-' + dateStr);
   if (!bodyEl) return;
   const progress = getUkmlaProgress();
-  const arr = progress[dateStr] || [];
-  let idx = 0;
-  bodyEl.innerHTML = ukmlaGroups(day).map(g => {
-    const itemsHtml = g.items.map(item => {
-      const i = idx++;
-      const checked = !!arr[i];
-      return `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">
-        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUkmlaItem('${dateStr}',${i})" style="width:16px;height:16px;flex-shrink:0">
-        <span style="${checked ? 'text-decoration:line-through;color:#A6937F' : ''}">${escHtml(item)}</span>
-      </label>`;
-    }).join('');
-    return (g.subject ? `<div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#A6937F;margin:10px 0 2px">${escHtml(g.subject)}</div>` : '') + itemsHtml;
-  }).join('') + osceStationHtml(dateStr);
+  bodyEl.innerHTML = ukmlaDayStepsHtml(dateStr);
   set('ukmla-meta-' + dateStr, (() => { const { done, total } = ukmlaDayDoneCount(day, progress); return `${done} / ${total}`; })());
   const capEl = document.getElementById('ukmla-meta-' + dateStr);
   if (capEl && typeof _liveCal !== 'undefined' && _liveCal.length) {
@@ -7418,6 +7530,7 @@ function ukmlaPastIncompleteByDay(progress, todayStr) {
       ukmlaGroups(day).forEach(g => {
         g.items.forEach(item => {
           const i = idx++;
+          if (g.subject === UKMLA_ANKI_SUBJECT) return; // a missed evening Anki isn't caught up
           if (!arr[i] && !(typeof _revMovePending === 'function' && _revMovePending(day.date, i))) items.push({ idx: i, subject: g.subject, text: item });
         });
       });
@@ -15333,6 +15446,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('session_times')) safe(_refreshPlan);
   if (['journal_factors', 'blood_results', 'bio_profile'].some(k => updated.includes(k))) safe(renderInsights);
   if (updated.includes('osce_ticks')) { safe(renderOsceChecklist); safe(_refreshPlan); }
+  if (updated.includes('ukmla_deepdive')) { safe(renderUkmlaPlan); safe(_refreshPlan); }
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });
