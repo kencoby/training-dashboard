@@ -491,6 +491,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
       <div style="font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.2;display:inline" id="home-balance-card-num">—</div>
       <div style="font-size:10.5px;font-weight:600;display:inline;margin-left:5px;opacity:.85" id="home-balance-card-sub"></div>
     </div>
+    <div id="home-insight-line" onclick="openInsights()" title="Open Health → Insights" style="display:none;grid-column:1/-1;cursor:pointer;border-radius:var(--radius-md);padding:5px 10px;background:var(--surface-hover);font-size:12px;font-weight:600;color:var(--text-muted)"></div>
   </div>
 
   <!-- RIGHT: Tasks (top) + Habits (bottom) -->
@@ -6679,14 +6680,14 @@ const UKMLA_BLOCKS = [
 // Lays the study blocks onto days from 24 Nov, around the calendar:
 //   • HCA shift of 10 h+ → no revision that day (the schedule moves along)
 //   • shift of 6–10 h   → light day: 30 mixed questions + Anki, no new block
-//   • one rest day a week: a long-shift day if the week has one, else Sunday
+//   • every Sunday is a rest / catch-up day (except the start day and exam eve)
 //   • Christmas Day off; Sun 17 Jan light recap; Mon 18 Jan the exam
 // Order: first pass of every block (high yield first within each day), then a
 // second pass of the high-yield conditions, then full mock days if time is
 // left, with the last full day as the weak-areas recap. Past days are frozen in
 // 'ukmla_plan_snapshot' so a new shift only moves days that haven't happened.
 const UKMLA_EXAM_DATE = '2027-01-18';
-const UKMLA_PLAN_START = '2026-11-24';
+const UKMLA_PLAN_START = '2026-11-29'; // restarted 29 Nov 2026 — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
 function _ukmlaDayKind(ds) {
@@ -6732,6 +6733,20 @@ const _ukSecondDay = (ds, blocks) => {
     setTimeout(() => { try { syncPush('ukmla_progress', prog); syncPush('ukmla_scores', scores); } catch {} }, 3000);
   } catch {}
 })();
+// One-off (29 Nov 2026): plan restarted — forget the frozen days of the 24 Nov plan.
+(function ukmlaRestart20261129() {
+  try {
+    if (localStorage.getItem('ukmla_restart_2026_11_29')) return;
+    const snap = _ukmlaSnapshot();
+    Object.keys(snap).forEach(k => { if (k <= UKMLA_PLAN_START) delete snap[k]; });
+    const prog = JSON.parse(localStorage.getItem('ukmla_progress') || '{}') || {};
+    delete prog[UKMLA_PLAN_START]; // today's ticks belonged to the old plan's day
+    localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap));
+    localStorage.setItem('ukmla_progress', JSON.stringify(prog));
+    localStorage.setItem('ukmla_restart_2026_11_29', '1');
+    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap); syncPush('ukmla_progress', prog); } catch {} }, 3000);
+  } catch {}
+})();
 function ukmlaBuildPlan() {
   const todayStr = new Date().toLocaleDateString('en-CA');
   const snap = _ukmlaSnapshot();
@@ -6746,10 +6761,12 @@ function ukmlaBuildPlan() {
   const weekOf = ds => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
   const weeks = {};
   dates.forEach(ds => (weeks[weekOf(ds)] = weeks[weekOf(ds)] || []).push(ds));
-  Object.values(weeks).forEach(days => {
-    if (days.some(ds => ['shift', 'off'].includes(kinds[ds].kind))) return; // already has a day off revision
-    const sun = days.find(ds => new Date(ds + 'T12:00:00').getDay() === 0) || days[days.length - 1];
-    if (sun && sun !== '2027-01-17') kinds[sun] = { kind: 'rest', why: kinds[sun].kind === 'light' ? `rest day (${kinds[sun].why})` : 'rest day' };
+  // Sundays: rest, or catch up on anything missed that week. A Sunday shift
+  // keeps its shift label (no revision either way).
+  dates.forEach(ds => {
+    if (new Date(ds + 'T12:00:00').getDay() !== 0 || ds === UKMLA_PLAN_START || ds === '2027-01-17') return;
+    if (['shift', 'off'].includes(kinds[ds].kind)) return;
+    kinds[ds] = { kind: 'rest', why: kinds[ds].kind === 'light' ? `rest day (${kinds[ds].why})` : 'rest day' };
   });
   kinds['2027-01-17'] = { kind: 'eve' };
   // frozen days keep what they were; note the blocks they used
@@ -6782,7 +6799,7 @@ function ukmlaBuildPlan() {
     const k = kinds[ds];
     if (k.kind === 'off') return out.push(_ukDay(ds, `${k.why} — off`, [{ subject: null, items: ['Day off'] }]));
     if (k.kind === 'shift') return out.push(_ukDay(ds, `${k.why} — no revision`, [{ subject: null, items: ['Anki reviews only if you have the energy'] }]));
-    if (k.kind === 'rest') return out.push(_ukDay(ds, `Rest day${k.why && k.why !== 'rest day' ? ' — ' + k.why.replace(/^rest day \(|\)$/g, '') : ''}`, [{ subject: null, items: ['Rest — Anki reviews optional'] }]));
+    if (k.kind === 'rest') return out.push(_ukDay(ds, `Sunday — rest / catch-up${k.why && k.why !== 'rest day' ? ' (' + k.why.replace(/^rest day \(|\)$/g, '') + ')' : ''}`, [{ subject: null, items: ['Rest, or catch up on anything missed this week (see Catch-up above)', 'Anki reviews optional'] }]));
     if (k.kind === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
     if (k.kind === 'eve') return out.push(_ukDay(ds, 'Exam eve — light recap', [{ subject: 'Recap', items: ['Skim your high-yield notes and flagged Anki cards', 'Early night: pack ID, check exam venue and time'] }]));
     if (ds === recapDay) return out.push(_ukDay(ds, 'Weak areas recap', [{ subject: 'Recap', items: ['Re-do incorrect Passmedicine questions from the last 2 weeks', 'Review your lowest-scoring systems'] }, { subject: null, items: ['Mixed Passmedicine set + Anki reviews'] }]));
@@ -7034,7 +7051,7 @@ function renderUkmlaPlan() {
 }
 // Catch-up only counts from the current schedule's start (cleared 13 Nov 2026,
 // when the plan switched to whole subjects); older plan days are ignored.
-const UKMLA_CATCHUP_FROM = '2026-11-24';
+const UKMLA_CATCHUP_FROM = '2026-11-29';
 function ukmlaPastIncompleteByDay(progress, todayStr) {
   return UKMLA_REVISION_PLAN
     .filter(day => day.date < todayStr && day.date >= UKMLA_CATCHUP_FROM)
@@ -11841,12 +11858,33 @@ function renderInsTimeline() {
 }
 
 // ── Render all ─────────────────────────────────────────────────────────────
+function openInsights() {
+  if (typeof switchTab === 'function') switchTab('whoop');
+  const b = document.querySelector('.sub-tab-btn[data-subtab="whoop-insights"]');
+  if (b) b.click();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+// One line on Home: Energy Bank now / by bedtime + leg freshness.
+function renderHomeInsightLine() {
+  const el = document.getElementById('home-insight-line'); if (!el) return;
+  const parts = [];
+  try {
+    const b = _healthData ? insEnergyBank() : null;
+    if (b) parts.push(`🔋 Energy <strong style="color:${_insBankColour(b.now)}">${b.now}%</strong> <span style="font-weight:500">· ~${b.atBed}% by ${_hm(b.bed % 1440)}</span>`);
+  } catch {}
+  try {
+    if (Array.isArray(_plannerHevySessions)) { const l = insLegsFreshness(); parts.push(`🦵 Legs <strong style="color:${_insFreshColour(l)}">${l}%</strong> <span style="font-weight:500">${_insFreshWord(l).toLowerCase()}</span>`); }
+  } catch {}
+  el.innerHTML = parts.join('<span style="opacity:.4;margin:0 8px">|</span>');
+  el.style.display = parts.length ? 'block' : 'none';
+}
 function renderInsights() {
+  try { renderHomeInsightLine(); } catch {}
   [renderInsEnergyBank, renderInsStress, renderInsMuscles, renderInsBioAge, renderInsJournal, renderInsTimeline, renderInsBlood, renderInsNetEnergy]
     .forEach(fn => { try { fn(); } catch (e) { console.warn('insights', fn.name, e); } });
 }
 // Keep the Energy Bank moving through the day.
-setInterval(() => { try { if (document.getElementById('sub-tab-whoop-insights')?.classList.contains('active')) { renderInsEnergyBank(); } } catch {} }, 5 * 60000);
+setInterval(() => { try { renderHomeInsightLine(); if (document.getElementById('sub-tab-whoop-insights')?.classList.contains('active')) { renderInsEnergyBank(); } } catch {} }, 5 * 60000);
 
 // ── Sub-tab navigation ───────────────────────────────────────────────────────
 function setupSubTabs(paneId, storageKey) {
