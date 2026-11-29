@@ -6687,7 +6687,7 @@ const UKMLA_BLOCKS = [
 // left, with the last full day as the weak-areas recap. Past days are frozen in
 // 'ukmla_plan_snapshot' so a new shift only moves days that haven't happened.
 const UKMLA_EXAM_DATE = '2027-01-18';
-const UKMLA_PLAN_START = '2026-11-29'; // restarted 29 Nov 2026 — covers every block again from scratch
+const UKMLA_PLAN_START = '2026-11-30'; // restarted 29 Nov 2026 to begin Mon 30 Nov — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
 function _ukmlaDayKind(ds) {
@@ -7051,7 +7051,7 @@ function renderUkmlaPlan() {
 }
 // Catch-up only counts from the current schedule's start (cleared 13 Nov 2026,
 // when the plan switched to whole subjects); older plan days are ignored.
-const UKMLA_CATCHUP_FROM = '2026-11-29';
+const UKMLA_CATCHUP_FROM = '2026-11-30';
 function ukmlaPastIncompleteByDay(progress, todayStr) {
   return UKMLA_REVISION_PLAN
     .filter(day => day.date < todayStr && day.date >= UKMLA_CATCHUP_FROM)
