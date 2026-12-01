@@ -8006,14 +8006,15 @@ const RUN_WORKOUTS = {
 const RUN_SHOES = {
   ghost:     { name: 'Brooks Ghost 17', short: 'Ghost 17' },
   superblast: { name: 'ASICS Superblast', short: 'Superblast' },
+  takumi:    { name: 'Adidas Adizero Takumi Sen 10', short: 'Takumi Sen 10' },
 };
 const SHOE_FOR_RUN = {
   'Easy Run':  { shoe: 'ghost',     why: 'everyday easy miles' },
   'Long Run':  { shoe: 'superblast', why: 'lighter and bouncier for the distance' },
   'Tempo Run': { shoe: 'superblast', why: 'light and responsive at threshold pace' },
-  '5K Time Trial': { shoe: 'superblast', why: 'lightest option for a flat-out 5K' },
-  'Intervals': { shoe: 'superblast', why: 'lightest option for fast reps' },
-  'Speed Run': { shoe: 'superblast', why: 'lightest option for fast reps' },
+  '5K Time Trial': { shoe: 'takumi', why: 'racing flat for a flat-out 5K' },
+  'Intervals': { shoe: 'takumi', why: 'racing flat for fast reps' },
+  'Speed Run': { shoe: 'takumi', why: 'racing flat for fast reps' },
 };
 function getRunShoe(type) {
   const s = SHOE_FOR_RUN[type];
@@ -17855,7 +17856,7 @@ Wardrobe: ${JSON.stringify(list)}`;
 
   // Running shoes card on Training → Running: photo, Strava km, which runs
   // each pair is picked for (SHOE_FOR_RUN), and tapping opens the item.
-  const SHOE_KEY_BY_ID = { 'shoe-ghost17': 'ghost', 'shoe-superblast': 'superblast' };
+  const SHOE_KEY_BY_ID = { 'shoe-ghost17': 'ghost', 'shoe-superblast': 'superblast', 'shoe-takumisen10': 'takumi' };
   function renderRunShoes() {
     const el = $('run-shoes'); if (!el) return;
     const shoes = activeItems().filter(i => i.stravaGearId);
