@@ -8185,7 +8185,6 @@ function _ovSession(label, planned) {
   const parsed = parseOverrideLabel(label);
   if (!parsed || !planned) return parsed;
   if (parsed.type === planned.type) return planned;
-  if (planned.type === '5K Time Trial' && ['Speed Run', 'Intervals', 'Tempo Run'].includes(parsed.type)) return planned;
   if (planned.single && /^(Push|Upper)$/.test(parsed.type)) return planned;
   return parsed;
 }
