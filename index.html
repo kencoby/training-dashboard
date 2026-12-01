@@ -8204,6 +8204,7 @@ function parseOverrideLabel(label) {
   const tagMap = { '🏃': 'run', '🏊': 'swim', '🚴': 'bike', '💪': 'upper' };
   let tag = tagMap[emoji] || 'run';
   if (tag === 'upper' && /\b(lower|legs?)\b/i.test(type)) tag = 'lower';
+  if (type === '5K Time Trial') return { type, emoji: '🏁', tag: 'run', intensity: 'hard' };
   return { type, emoji, tag, intensity: 'moderate' };
 }
 
@@ -8680,7 +8681,7 @@ function renderPlannedRuns(rows) {
 // ── Session tap popover — cascading multi-step ───────────────────────────────
 const VARIANTS = {
   gym:  ['Upper 💪', 'Lower 💪', 'Push 💪', 'Pull 💪'],
-  run:  ['Speed Run 🏃', 'Intervals 🏃', 'Tempo Run 🏃', 'Long Run 🏃', 'Easy Run 🏃'],
+  run:  ['5K Time Trial 🏁', 'Speed Run 🏃', 'Intervals 🏃', 'Tempo Run 🏃', 'Long Run 🏃', 'Easy Run 🏃'],
   bike: ['Speed Ride 🚴', 'Long Ride 🚴', 'Easy Ride 🚴'],
   swim: ['Long Swim 🏊', 'Easy Swim 🏊'],
 };
