@@ -8491,9 +8491,7 @@ function renderTrainingCalendar(acts) {
   });
 
   const pill = (session, done, isPast, blocked, isSkp, dateStr, slot, tag, isOverride) => {
-    if (!session) {
-      return `<span class="badge b-grey" style="font-size:11px;font-weight:600;cursor:pointer" onclick="toggleAddExtraPopover(event,'${dateStr}','${slot}')">😌 Rest</span>`;
-    }
+    if (!session) return ''; // rest slots are hidden; "+ Add" fills them first
     let cls = 'b-grey', mark = '';
     if (isSkp) { cls = 'b-grey'; }
     else if (done) { cls = 'b-sage'; mark = ' ✓'; }
@@ -8516,7 +8514,7 @@ function renderTrainingCalendar(acts) {
       : `padding:10px 4px;${rowMissed ? 'opacity:0.55;' : ''}`;
     const extraPillsHtml = r.extraSlots.map(e =>
       pill(e.session, e.done, r.isPast, false, e.skipped, r.dateStr, e.slot, e.session?.tag, !e.done && !e.skipped)
-    ).join('') + `<span class="badge b-grey" style="font-size:11px;font-weight:600;cursor:pointer;border:1px dashed #E8D8C6" onclick="toggleAddExtraPopover(event,'${r.dateStr}','extra${r.extraSlots.length}')">+ Add</span>`;
+    ).join('') + `<span class="badge b-grey" style="font-size:11px;font-weight:600;cursor:pointer;border:1px dashed #E8D8C6" onclick="toggleAddExtraPopover(event,'${r.dateStr}','${!r.am ? 'am' : !r.pm ? 'pm' : !r.eve ? 'eve' : 'extra' + r.extraSlots.length}')">+ Add</span>`;
     const clashes = (!r.isPast && typeof getClashes === 'function') ? getClashes(r.dateStr) : [];
     const shiftEv = (typeof getDayEvents === 'function') ? getDayEvents(r.dateStr).find(e => e.kind === 'shift') : null;
     const shiftTag = shiftEv ? `<span class="badge b-grey" style="font-size:10px;font-weight:600" title="${escHtml(shiftEv.title)}">🏥 ${escHtml(shiftEv.title.split(' - ')[0])} ${_hm(shiftEv.s)}–${_hm(shiftEv.e)}</span>` : '';
