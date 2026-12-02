@@ -8689,8 +8689,8 @@ const RUN_WU_CD_DEFAULT = { wu: 2, cd: 2 }; // ~10–15 min warm-up + strides, ~
 function _runEdits() { try { return JSON.parse(localStorage.getItem('run_km_edits')) || {}; } catch { return {}; } }
 function _isRunSession(s) { return !!s && (s.tag === 'run' || /\bRun\b|Time Trial|Intervals|Tempo/.test(s.type || '')); }
 // Distance parts for one run: { wu, main, cd, total, src }
-function runKmParts(ds, slot, s) {
-  const ed = _runEdits()[ds + '|' + slot];
+function runKmParts(ds, slot, s, ignoreEdits) {
+  const ed = ignoreEdits ? null : _runEdits()[ds + '|' + slot];
   const quality = QUALITY_RUNS.includes(s.type);
   if (ed) {
     const wu = +ed.wu || 0, main = +ed.main || 0, cd = +ed.cd || 0;
@@ -8750,11 +8750,25 @@ function renderPlannedRuns(rows) {
   const runs = [];
   _plannedRunRows.forEach(r => {
     [['am', r.am], ['pm', r.pm], ['eve', r.eve], ...r.extraSlots.map(e => [e.slot, e.session])].forEach(([slot, s]) => {
-      if (_isRunSession(s)) runs.push({ ds: r.dateStr, d: r.d, slot, s, parts: runKmParts(r.dateStr, slot, s), done: r[slot + 'Done'] || (r.extraSlots.find(e => e.slot === slot) || {}).done });
+      if (!_isRunSession(s)) return;
+      const ex = r.extraSlots.find(e => e.slot === slot) || {};
+      const parts = runKmParts(r.dateStr, slot, s), orig = runKmParts(r.dateStr, slot, s, true);
+      const done = !!(r[slot + 'Done'] || ex.done);
+      const skipped = !done && !!(r[slot + 'Skipped'] || ex.skipped || (parts.src === 'edited' && parts.total === 0));
+      const missed = !done && !skipped && r.dateStr < today;
+      runs.push({ ds: r.dateStr, d: r.d, slot, s, parts, orig, done, skipped, missed, status: done ? 'done' : skipped ? 'skipped' : missed ? 'missed' : 'upcoming' });
     });
   });
   const easy = _easyPaceSec();
-  const plannedTotal = runs.reduce((a, x) => a + x.parts.total, 0);
+  // Initial = the plan as written (no edits, nothing skipped). Updated = what
+  // you actually ran on done days + what's still to come; skipped/missed = 0.
+  const runsOnDay = ds => runs.filter(x => x.ds === ds).length;
+  runs.forEach(x => {
+    const act = x.ds <= today ? _actualRunKm(x.ds) : 0;
+    x.counted = x.status === 'done' ? (act > 0.3 && runsOnDay(x.ds) === 1 ? act : x.parts.total) : x.status === 'upcoming' ? x.parts.total : 0;
+  });
+  const initialTotal = runs.reduce((a, x) => a + x.orig.total, 0);
+  const plannedTotal = runs.reduce((a, x) => a + x.counted, 0);
   const weekDates = _plannedRunRows.map(r => r.dateStr);
   const actualSoFar = weekDates.filter(d => d <= today).reduce((a, d) => a + _actualRunKm(d), 0);
   // last 4 full weeks of actual running, for context
@@ -8768,6 +8782,7 @@ function renderPlannedRuns(rows) {
   prev = prev.filter((_, i) => { const d = new Date(ws0); d.setDate(d.getDate() - 7 * (i + 1)); return d.toLocaleDateString('en-CA') < thisMon; });
   const avg4 = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : null;
   const change = avg4 ? (plannedTotal - avg4) / avg4 * 100 : null;
+  const dropped = runs.filter(x => x.status === 'skipped' || x.status === 'missed');
   const rowsHtml = runs.map(x => {
     const key = x.ds + '|' + x.slot, p = x.parts, open = _runEditOpen === key;
     const pace = x.s.pace ? (() => { const m = /^(\d+):(\d{2})$/.exec(x.s.pace); return m ? +m[1] * 60 + +m[2] : null; })() : null;
@@ -8777,14 +8792,15 @@ function renderPlannedRuns(rows) {
     let wk = null; try { wk = x.s.type !== '5K Time Trial' ? (getRunStructure(x.s.type, x.ds) || {}).title : null; } catch {}
     const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${x.s.pace}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
     const inp = (id, v, lbl) => `<label style="font-size:11px;color:#A6937F;display:flex;flex-direction:column;gap:2px">${lbl}<input id="rk-${id}-${x.ds}-${x.slot}" type="number" step="0.5" min="0" value="${v}" style="width:62px;border:1px solid #E5DACB;border-radius:6px;padding:3px 5px;font:inherit;font-size:13px"></label>`;
-    return `<div style="border-top:1px solid #F7ECDE;padding:7px 0;${x.done ? 'opacity:.65' : ''}">
+    const off = x.status === 'skipped' || x.status === 'missed';
+    return `<div style="border-top:1px solid #F7ECDE;padding:7px 0;${x.done || off ? 'opacity:.6' : ''}">
       <div style="display:flex;align-items:center;gap:8px">
         <div style="width:38px;font-size:11px;color:#A6937F;line-height:1.2">${x.d.toLocaleDateString('en-GB', { weekday: 'short' })}<br>${x.d.getDate()}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;color:#4A3B2E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${disp.emoji} ${escHtml(disp.label)}${x.done ? ' ✓' : ''}</div>
+          <div style="font-size:13px;font-weight:600;color:#4A3B2E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${off ? 'text-decoration:line-through' : ''}">${disp.emoji} ${escHtml(disp.label)}${x.done ? ' ✓' : ''}${off ? ` <span style="font-size:10px;font-weight:700;color:#c53030;text-decoration:none;display:inline-block">${x.status}</span>` : ''}</div>
           <div style="font-size:11px;color:#7A6656">${breakdown}${dur ? ` · ~${_fmtDur(dur)}` : ''}${actual > 0.3 ? ` · <span style="color:#2d7a47">ran ${actual.toFixed(1)} km</span>` : ''}${p.src === 'edited' ? ' · <span style="color:#b45309">edited</span>' : ''}</div>
         </div>
-        <div style="font-size:16px;font-weight:800;color:#4A3B2E;font-variant-numeric:tabular-nums">${p.total.toFixed(1)}<span style="font-size:11px;font-weight:500;color:#A6937F"> km</span></div>
+        <div style="font-size:16px;font-weight:800;color:#4A3B2E;font-variant-numeric:tabular-nums;${off ? 'text-decoration:line-through' : ''}">${(off ? x.orig.total : p.total).toFixed(1)}<span style="font-size:11px;font-weight:500;color:#A6937F"> km</span></div>
         <button onclick="toggleRunEdit('${key}')" title="Edit distance" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;padding:2px 7px">✎</button>
       </div>
       ${open ? `<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:8px 0 2px 46px">
@@ -8795,21 +8811,23 @@ function renderPlannedRuns(rows) {
       ${x.s.text ? `<div style="font-size:11px;color:#A6937F;margin:4px 0 0 46px">Plan: ${escHtml(x.s.text)}</div>` : ''}` : ''}
     </div>`;
   }).join('');
-  const easyKm = runs.filter(x => !x.parts.quality).reduce((a, x) => a + x.parts.total, 0) + runs.filter(x => x.parts.quality).reduce((a, x) => a + x.parts.wu + x.parts.cd, 0);
-  const hardKm = runs.filter(x => x.parts.quality).reduce((a, x) => a + x.parts.main, 0);
+  const live = runs.filter(x => x.counted > 0);
+  const hardKm = live.filter(x => x.parts.quality).reduce((a, x) => a + Math.min(x.parts.main, x.counted), 0);
+  const easyKm = live.reduce((a, x) => a + x.counted, 0) - hardKm;
   el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
       <div class="lbl" style="margin-bottom:0">Planned runs</div>
       <div style="font-size:11px;color:#A6937F">${runs.length} run${runs.length === 1 ? '' : 's'} · tap ✎ to change a distance</div>
     </div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 6px">
-      <div><div style="font-size:24px;font-weight:800;color:#4A3B2E;line-height:1.1">${plannedTotal.toFixed(1)} <span style="font-size:12px;font-weight:500;color:#A6937F">km planned</span></div>
+      <div><div style="font-size:24px;font-weight:800;color:#4A3B2E;line-height:1.1">${plannedTotal.toFixed(1)} <span style="font-size:12px;font-weight:500;color:#A6937F">km this week</span></div>
+        <div style="font-size:11px;color:#7A6656">initial plan ${initialTotal.toFixed(1)} km${Math.abs(initialTotal - plannedTotal) >= 0.1 ? ` · ${plannedTotal - initialTotal >= 0 ? '+' : '−'}${Math.abs(plannedTotal - initialTotal).toFixed(1)} km${dropped.length ? ` (${dropped.length} skipped/missed)` : ''}` : ''}</div>
         <div style="font-size:11px;color:#7A6656">${easyKm.toFixed(1)} km easy (incl. warm-ups/cool-downs) · ${hardKm.toFixed(1)} km hard</div></div>
       ${weekDates[0] && weekDates[0] <= today ? `<div><div style="font-size:24px;font-weight:800;color:#2d7a47;line-height:1.1">${actualSoFar.toFixed(1)} <span style="font-size:12px;font-weight:500;color:#A6937F">km run so far</span></div></div>` : ''}
       ${avg4 ? `<div><div style="font-size:24px;font-weight:800;color:#4A3B2E;line-height:1.1">${avg4.toFixed(1)} <span style="font-size:12px;font-weight:500;color:#A6937F">km/wk</span></div>
         <div style="font-size:11px;color:${change != null && change > 15 ? '#b45309' : '#7A6656'}">avg of the last ${prev.length} weeks${change != null ? ` · plan is ${change >= 0 ? '+' : ''}${Math.round(change)}%` : ''}</div></div>` : ''}
     </div>
     ${rowsHtml || '<div class="sub">No runs planned this week.</div>'}
-    <div class="sub" style="margin-top:6px">Easy and long runs count as their distance. Time trials and reps add about 2 km warm-up and 2 km cool-down around the main set. Times use your typical easy pace from Strava${easy ? ` (${_fmtPace(easy)}/km)` : ''}.</div>`;
+    <div class="sub" style="margin-top:6px">"This week" = what you actually ran on done days plus what's still planned; skipped runs, runs set to 0 km and past runs not done count as 0. Easy and long runs count as their distance. Time trials and reps add about 2 km warm-up and 2 km cool-down around the main set. Times use your typical easy pace from Strava${easy ? ` (${_fmtPace(easy)}/km)` : ''}.</div>`;
 }
 
 
