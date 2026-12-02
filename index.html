@@ -4100,12 +4100,14 @@ function reorderTask(srcId, dstId, priority) {
 
 // Grouped for display (see HABIT_GROUP_ORDER in renderHabits) — group is purely
 // cosmetic, doesn't affect storage/streak keys, so re-grouping is always safe.
-const STEP_GOAL = 15000; // walking pad tops up low-mileage days
+const STEP_GOAL = 20000; // walking pad tops up low-mileage days
+// Step colour bands: red under 10k, amber 10k–20k, green 20k+
+function stepColour(n) { return n == null ? 'var(--text-faint)' : n >= 20000 ? '#2D7A47' : n >= 10000 ? '#D99A0B' : 'var(--danger)'; }
 const DAILY_HABITS = [
   { id: 'h-top-priority', label: 'Top priority', auto: 'top-task',    group: 'Tracked automatically' },
   { id: 'h-cardio',    label: 'Cardio',   auto: 'strava-cardio',   group: 'Tracked automatically' },
   { id: 'h-strength',  label: 'Strength', auto: 'strava-strength', group: 'Tracked automatically' },
-  { id: 'h-steps',     label: '15,000 steps', auto: 'steps',       group: 'Tracked automatically' },
+  { id: 'h-steps',     label: '20,000 steps', auto: 'steps',       group: 'Tracked automatically' },
   { id: 'h-sleep',     label: '8h sleep',     auto: 'sleep',       group: 'Tracked automatically' },
   { id: 'h-weight',    label: 'Weigh in',     auto: 'weight',      group: 'Tracked automatically' },
   { id: 'h-calories',  label: 'Under calorie target', auto: 'health-calories', group: 'Tracked automatically' },
@@ -4273,7 +4275,7 @@ function renderHabits() {
   const sleepData = (typeof computeSleepForDate === 'function') ? computeSleepForDate(today) : null;
   const sleepTrackedButMissed = sleepData != null && sleepData.totalSleep < 8;
 
-  // Live step count, for the faint "x / 15,000" progress note next to that habit
+  // Live step count, for the colour-coded "x / 20,000" progress note next to that habit
   const currentSteps = (typeof _healthValueOnDate === 'function')
     ? (_healthValueOnDate('step_count', today) ?? _healthValueOnDate('steps', today) ?? _healthValueOnDate('step_count_total', today))
     : null;
@@ -4322,7 +4324,7 @@ function renderHabits() {
     const streakCount = streakLive ? s.count : 0;
     const streakLabel = streakCount >= 2 ? `<span style="font-size:10px;color:var(--accent-text);margin-left:4px">🔥${streakCount}</span>` : '';
     const stepsProgress = (h.id === 'h-steps' && currentSteps != null)
-      ? `<span style="font-size:11px;color:var(--text-faint);margin-left:5px">${Math.round(currentSteps).toLocaleString()} / ${STEP_GOAL.toLocaleString()}</span>` : '';
+      ? `<span style="font-size:11px;font-weight:600;color:${stepColour(currentSteps)};margin-left:5px">${Math.round(currentSteps).toLocaleString()} / ${STEP_GOAL.toLocaleString()}</span>` : '';
     const caloriesProgress = (h.id === 'h-calories' && currentCaloriesKcal != null)
       ? `<span style="font-size:11px;color:${overCalGoal ? 'var(--danger)' : 'var(--text-faint)'};margin-left:5px">${currentCaloriesKcal.toLocaleString()} / ${NUTRITION_GOALS.calories.toLocaleString()} kcal</span>` : '';
     const proteinProgress = (h.id === 'h-protein' && currentProteinG != null)
@@ -11125,7 +11127,7 @@ function renderDailyBriefing() {
     }
     // 2. steps
     const steps = wkDays.map(ds => _healthValueOnDate('step_count', ds) ?? _healthValueOnDate('steps', ds) ?? _healthValueOnDate('step_count_total', ds)).filter(v => v != null);
-    if (steps.length) recapHtml += `<div style="${rowStyle}">👣 <span>Steps: avg <strong>${Math.round(avgOf(steps)).toLocaleString()}</strong>/day · ${steps.filter(v => v >= STEP_GOAL).length}/${steps.length} days over ${STEP_GOAL.toLocaleString()}</span></div>`;
+    if (steps.length) recapHtml += `<div style="${rowStyle}">👣 <span>Steps: avg <strong style="color:${stepColour(avgOf(steps))}">${Math.round(avgOf(steps)).toLocaleString()}</strong>/day · ${steps.filter(v => v >= STEP_GOAL).length}/${steps.length} days over ${STEP_GOAL.toLocaleString()}</span></div>`;
     // 3. running progress
     if (typeof _actualWeek === 'function') {
       const ws = new Date(wkDays[0] + 'T00:00:00'), pws = new Date(ws); pws.setDate(pws.getDate() - 7);
@@ -12141,7 +12143,7 @@ const INS_FACTORS = [
   { id: 'hard_training', label: 'Hard training day', icon: '🔥', auto: true, hint: 'Time trial, intervals/tempo, long run 15 km+, football or a leg day' },
   { id: 'late_workout', label: 'Evening workout', icon: '🌙', auto: true, hint: 'Workout starting 19:00 or later' },
   { id: 'shift', label: 'HCA shift', icon: '🏥', auto: true, hint: 'Shift in your calendar' },
-  { id: 'steps_15k', label: '15k+ steps', icon: '👟', auto: true, hint: 'From Apple Health' },
+  { id: 'steps_15k', label: '20k+ steps', icon: '👟', auto: true, hint: 'From Apple Health' },
   { id: 'alcohol', label: 'Alcohol', icon: '🍺' },
   { id: 'screens', label: 'Screens in bed', icon: '📱' },
   { id: 'stressful', label: 'Stressful day', icon: '😣' },
@@ -12162,7 +12164,7 @@ function insAutoFactors(ds) {
   out.late_workout = acts.some(a => a.sport_type !== 'Walk' && (_insActStartMin(a) || 0) >= 19 * 60);
   out.shift = _insShifts(ds).length > 0;
   const steps = _insVal('step_count', ds);
-  out.steps_15k = steps != null && steps >= 15000;
+  out.steps_15k = steps != null && steps >= STEP_GOAL; // id kept so saved journal entries still match
   return out;
 }
 function insFactorsFor(ds) {
@@ -12299,7 +12301,7 @@ function renderInsBioAge() {
   if (rhr != null) rows.push({ k: 'Resting HR (30-day avg)', v: `${Math.round(rhr)} bpm`, good: rhr < 60 });
   if (hrvNow != null && hrvPrev != null) rows.push({ k: 'HRV (30-day avg)', v: `${Math.round(hrvNow)} ms vs ${Math.round(hrvPrev)} the month before`, good: hrvNow >= hrvPrev * 0.97 });
   if (sleep != null) rows.push({ k: 'Sleep (14-night avg)', v: fmtHrsMin(sleep), good: sleep >= 7 });
-  if (steps != null) rows.push({ k: 'Steps (30-day avg)', v: Math.round(steps).toLocaleString('en-GB'), good: steps >= 8000 });
+  if (steps != null) rows.push({ k: 'Steps (30-day avg)', v: Math.round(steps).toLocaleString('en-GB'), good: steps >= 10000, colour: stepColour(steps) });
   if (bf) rows.push({ k: 'Body fat', v: `${bf.value.toFixed(1)}% (healthy ${bfRange[0]}–${bfRange[1]}%)`, good: bf.value >= bfRange[0] && bf.value <= bfRange[1] });
   const diff = fa != null ? fa - age : null;
   el.innerHTML = fa == null ? '<div class="sub">No VO2 max from your watch yet (it needs outdoor runs or walks with GPS).</div>' : `
@@ -12308,7 +12310,7 @@ function renderInsBioAge() {
       <div><div class="lbl" style="margin:0">Actual age</div><div style="font-size:22px;font-weight:700;color:#4A3B2E;line-height:1.1">${Math.floor(age)}</div></div>
       <div style="font-size:12px;color:#4A3B2E;flex:1;min-width:180px">VO2 max ${vo2.toFixed(1)} ml/kg/min (30-day avg from Apple Watch) is the average for a ${Math.round(fa)}-year-old ${bio.sex === 'm' ? 'man' : 'woman'}${diff <= -1 ? `, about ${Math.round(-diff)} year${Math.round(-diff) === 1 ? '' : 's'} younger than you` : diff >= 1 ? `, about ${Math.round(diff)} year${Math.round(diff) === 1 ? '' : 's'} older than you` : ''}.</div>
     </div>
-    ${rows.length ? `<div class="lbl" style="margin:12px 0 4px">Other markers</div>${rows.map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;color:#4A3B2E;border-top:1px solid #F7ECDE"><span>${r.good ? '✅' : '⚠️'} ${r.k}</span><span style="color:#7A6656">${r.v}</span></div>`).join('')}` : ''}
+    ${rows.length ? `<div class="lbl" style="margin:12px 0 4px">Other markers</div>${rows.map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;color:#4A3B2E;border-top:1px solid #F7ECDE"><span>${r.good ? '✅' : '⚠️'} ${r.k}</span><span style="color:${r.colour || '#7A6656'}">${r.v}</span></div>`).join('')}` : ''}
     <div class="sub" style="margin-top:8px">Fitness age uses the HUNT3 Fitness Study averages by age (NTNU). Apple Watch VO2 max is an estimate, typically within a few ml/kg/min of a lab test. The other markers are shown against common healthy ranges and don't change the age number. <a href="#" onclick="localStorage.removeItem('bio_profile');renderInsBioAge();return false" style="color:#A6937F">Change date of birth</a></div>`;
 }
 
