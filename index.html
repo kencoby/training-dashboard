@@ -491,6 +491,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
       <div style="font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.2;display:inline" id="home-balance-card-num">—</div>
       <div style="font-size:10.5px;font-weight:600;display:inline;margin-left:5px;opacity:.85" id="home-balance-card-sub"></div>
     </div>
+    <div id="home-coach" class="card" style="display:none;grid-column:1/-1;padding:10px 12px;border-left:4px solid #7c3aed"></div>
     <div id="home-insight-line" onclick="openInsights()" title="Open Health → Insights" style="display:none;grid-column:1/-1;cursor:pointer;border-radius:var(--radius-md);padding:5px 10px;background:var(--surface-hover);font-size:12px;font-weight:600;color:var(--text-muted)"></div>
   </div>
 
@@ -2742,7 +2743,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -3141,7 +3142,7 @@ function swapTaskForDay(ds, outId, inId) {
   _refreshPlan();
 }
 
-function _refreshPlan() { try { if (typeof renderDayList === 'function') renderDayList(); } catch {} _refreshPlanInner(); }
+function _refreshPlan() { try { if (typeof renderDayList === 'function') renderDayList(); } catch {} _refreshPlanInner(); try { scheduleDayReport(); } catch {} }
 // Home (desktop): critical tasks and today's revision topics, tickable, under today's training.
 function renderHomeFocus() {
   const el = document.getElementById('home-focus');
@@ -4213,6 +4214,7 @@ function toggleHabit(id) {
   saveHabits({ date: today, ticked }, id);
   recomputeAllStreaks(); // recompute from actual log after every toggle
   renderHabits();
+  try { scheduleDayReport(); } catch {}
   if (id === 'h-osce-2' && typeof _refreshPlan === 'function') _refreshPlan(); // OSCE block leaves the plan
 }
 function getAutoHabitStateOnDate(dateStr) {
@@ -7018,6 +7020,137 @@ function ukmlaDayDoneCount(day, progress) {
   const done = arr.filter(Boolean).length;
   return { done, total };
 }
+// ── Day report + coach review ───────────────────────────────────────────────
+// The dashboard keeps a live snapshot of each day ('day_reports' in Supabase,
+// last 10 days) — revision, training, food, sleep/body, habits, tasks. A
+// scheduled Claude task reads it a few times a day and writes a blunt coach
+// review into 'daily_reviews' ({ date: [{ at, kind, score, headline, text }] }),
+// which the Home card shows.
+function buildDayReport(ds) {
+  ds = ds || new Date().toLocaleDateString('en-CA');
+  const safe = (fn, d = null) => { try { const v = fn(); return v === undefined ? d : v; } catch { return d; } };
+  const r = { date: ds, updatedAt: new Date().toISOString() };
+  r.calendar = safe(() => getDayEvents(ds).map(e => `${_hm(e.s)}–${_hm(e.e)} ${e.title || e.kind}${e.kind ? ` (${e.kind})` : ''}`), []);
+  // Revision
+  r.revision = safe(() => {
+    const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
+    if (!day) return { planned: 'nothing scheduled' };
+    const arr = getUkmlaProgress()[ds] || [];
+    const groups = ukmlaGroups(day);
+    let i = 0; const topicsDone = [], topicsLeft = [], other = [];
+    groups.forEach(g => g.items.forEach(it => {
+      const done = !!arr[i++];
+      if (g.subject === UKMLA_Q_SUBJECT || g.subject === UKMLA_ANKI_SUBJECT || !g.subject) other.push({ item: it, done });
+      else (done ? topicsDone : topicsLeft).push(it);
+    }));
+    const osce = safe(() => osceStationsOn(ds), []);
+    const ot = safe(() => getOsceTicks(), {});
+    const past = safe(() => ukmlaPastIncompleteByDay(getUkmlaProgress(), ds), []);
+    return {
+      day: day.label,
+      topics: { total: topicsDone.length + topicsLeft.length, done: topicsDone.length, doneList: topicsDone, left: topicsLeft.slice(0, 15) },
+      questionsAndAnki: other,
+      deepDive: { flagged: safe(() => ukmlaDeepFor(ds).map(f => f.text), []), done: safe(() => ukmlaDeepDone(ds), false) },
+      osce: { stations: osce.map(s => s.text), done: osce.filter(s => ot[s.k]).length },
+      catchUpOutstanding: past.reduce((n, d) => n + d.items.length, 0)
+    };
+  }, null);
+  // Training
+  r.training = safe(() => {
+    const manual = getManual(ds);
+    const planned = getTodaysSessions(new Date(ds + 'T12:00:00')).map(({ slot, session }) => ({
+      slot, session: (typeof sessionDisplay === 'function' ? sessionDisplay(session).label : session.type),
+      done: !!(manual[slot] === 'done' || manual[`${slot}_todo`] === true || sessionDone(session, _acts, ds))
+    }));
+    const acts = (_acts || []).filter(a => (a.start_local || '').slice(0, 10) === ds).map(a => ({
+      name: a.name, type: a.sport_type, km: +((a.summary.distance || 0) / 1000).toFixed(1), min: Math.round((a.summary.moving_time || 0) / 60),
+      pace: a.sport_type === 'Run' && a.summary.distance ? (() => { const s = a.summary.moving_time / (a.summary.distance / 1000); return `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}/km`; })() : undefined
+    }));
+    const gym = (Array.isArray(_plannerHevySessions) ? _plannerHevySessions : []).filter(s => s.date === ds).map(s => ({ title: s.title, exercises: (s.exercises || []).map(e => `${e.title} ${(e.sets || []).map(x => `${x.weight}×${x.reps}`).join(', ')}`) }));
+    return { planned, stravaActivities: acts, hevySessions: gym };
+  }, null);
+  // Food
+  r.diet = safe(() => {
+    const t = mfTargetFor(ds), kcal = _foodKcal(ds);
+    const meals = safe(() => _insMeals(ds).map(m => `${_hm(_insMinOf(m.t))} ${m.kcal} kcal`), []);
+    return { kcal: kcal != null ? Math.round(kcal) : null, kcalTarget: t.kcal, protein: _foodVal('protein', ds), proteinTarget: t.protein, fat: _foodVal('total_fat', ds), carbs: _foodVal('carbohydrates', ds), meals };
+  }, null);
+  // Body
+  r.body = safe(() => ({
+    sleepHrs: _healthValueOnDate('sleep_analysis', ds), sleepScore: safe(() => computeSleepScoreForDate(ds)),
+    recovery: safe(() => (computeRecoveryForDate(ds) || {}).score), hrv: _healthValueOnDate('heart_rate_variability', ds), restingHr: _healthValueOnDate('resting_heart_rate', ds),
+    steps: _healthValueOnDate('step_count', ds), stepGoal: typeof STEP_GOAL !== 'undefined' ? STEP_GOAL : null,
+    stress: safe(() => (insStressForDate(ds) || {}).score), energyBankNow: ds === new Date().toLocaleDateString('en-CA') ? safe(() => (insEnergyBank(ds) || {}).now) : null,
+    weight: _healthValueOnDate('weight_body_mass', ds)
+  }), null);
+  // Habits
+  r.habits = safe(() => {
+    const log = getHabitLog()[ds] || {}, auto = safe(() => getAutoHabitStateOnDate(ds), {}) || {};
+    const done = [], missed = [];
+    DAILY_HABITS.forEach(h => ((log[h.id] || auto[h.id]) ? done : missed).push(h.label));
+    return { done, missed };
+  }, null);
+  // Tasks
+  r.tasks = safe(() => {
+    const all = getTasks();
+    return {
+      doneToday: all.filter(t => t.done && t.doneAt && new Date(t.doneAt).toLocaleDateString('en-CA') === ds).map(t => t.text),
+      openCritical: all.filter(t => !t.done && (t.priority === 'top' || t.priority === 'critical')).map(t => t.text + (t.dueDate ? ` (due ${t.dueDate})` : '')),
+      overdue: all.filter(t => !t.done && t.dueDate && t.dueDate < ds && t.priority !== 'waiting').map(t => `${t.text} (due ${t.dueDate})`),
+      waitingOn: all.filter(t => !t.done && t.priority === 'waiting').map(t => t.text)
+    };
+  }, null);
+  r.journalFactors = safe(() => Object.entries(insFactorsFor(ds)).filter(([, v]) => v).map(([k]) => (INS_FACTORS.find(f => f.id === k) || {}).label || k), []);
+  return r;
+}
+let _dayReportTimer = null, _dayReportLast = '';
+function scheduleDayReport() {
+  clearTimeout(_dayReportTimer);
+  _dayReportTimer = setTimeout(() => {
+    try {
+      const today = new Date().toLocaleDateString('en-CA');
+      const y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+      const rep = { [today]: buildDayReport(today) };
+      if (new Date().getHours() < 4) rep[y] = buildDayReport(y); // still finishing yesterday after midnight
+      const sig = JSON.stringify(rep, (k, v) => k === 'updatedAt' ? undefined : v);
+      if (sig === _dayReportLast) return;
+      _dayReportLast = sig;
+      let all = {}; try { all = JSON.parse(localStorage.getItem('day_reports')) || {}; } catch {}
+      Object.assign(all, rep);
+      const keep = Object.keys(all).sort().slice(-10); all = Object.fromEntries(keep.map(k => [k, all[k]]));
+      localStorage.setItem('day_reports', JSON.stringify(all));
+      if (typeof syncPush === 'function') syncPush('day_reports', rep, { merge: true });
+    } catch (e) { console.warn('day report', e); }
+  }, 4000);
+}
+function _getReviews() { try { return JSON.parse(localStorage.getItem('daily_reviews')) || {}; } catch { return {}; } }
+let _reviewOpen = false;
+function renderCoachReview() {
+  const el = document.getElementById('home-coach'); if (!el) return;
+  const all = _getReviews();
+  const today = new Date().toLocaleDateString('en-CA'), y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+  // Today's latest; before today's first check-in, last night's final review.
+  let ds = today, list = all[today] || [];
+  if (!list.length && (all[y] || []).length) { ds = y; list = all[y]; }
+  if (!list.length) { el.style.display = 'none'; return; }
+  const r = list[list.length - 1];
+  const col = r.score >= 8 ? '#2d7a47' : r.score >= 5 ? '#b45309' : '#c53030';
+  const kind = { midday: 'Midday check-in', evening: 'Evening check-in', final: 'End-of-day review' }[r.kind] || 'Review';
+  const paras = String(r.text || '').split(/\n\s*\n/).map(p => `<p style="margin:0 0 8px">${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const earlier = list.slice(0, -1);
+  el.style.display = 'block';
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="_reviewOpen=!_reviewOpen;renderCoachReview()">
+      ${r.score != null ? `<div style="flex-shrink:0;width:38px;height:38px;border-radius:50%;border:3px solid ${col};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:${col}">${r.score}</div>` : ''}
+      <div style="flex:1;min-width:0">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:#A6937F">🧑‍🏫 ${kind}${ds === y ? ' · yesterday' : ''} · ${escHtml(r.at || '')}</div>
+        <div style="font-size:14px;font-weight:700;color:#2B2118;line-height:1.3">${escHtml(r.headline || '')}</div>
+      </div>
+      <span style="color:#A6937F;font-size:12px">${_reviewOpen ? '▲' : '▼'}</span>
+    </div>
+    ${_reviewOpen ? `<div style="margin-top:10px;font-size:13px;line-height:1.5;color:#4A3B2E">${paras}</div>
+      ${earlier.length ? `<details style="margin-top:4px"><summary style="font-size:11px;color:#A6937F;cursor:pointer">Earlier today (${earlier.length})</summary>${earlier.map(e => `<div style="margin-top:8px;font-size:12px;color:#7A6656"><strong>${escHtml(e.at || '')} · ${escHtml(e.headline || '')}</strong><br>${escHtml(e.text || '').replace(/\n/g, '<br>')}</div>`).join('')}</details>` : ''}` : ''}`;
+}
+
 // ── OSCE station checklist + matched stations ──
 // ── OSCE station checklist (from Phil's "OSCE Station Checklist" artifact) ──
 // "*" = most important (comes up most often), "+" = added to fill a gap in his
@@ -12491,6 +12624,7 @@ function renderHomeInsightLine() {
 }
 function renderInsights() {
   try { renderHomeInsightLine(); } catch {}
+  try { scheduleDayReport(); } catch {}
   [renderInsEnergyBank, renderInsStress, renderInsMuscles, renderInsBioAge, renderInsJournal, renderInsTimeline, renderInsBlood, renderInsNetEnergy]
     .forEach(fn => { try { fn(); } catch (e) { console.warn('insights', fn.name, e); } });
 }
@@ -15614,6 +15748,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('osce_ticks')) { safe(renderOsceChecklist); safe(_refreshPlan); }
   if (updated.includes('ukmla_deepdive')) { safe(renderUkmlaPlan); safe(_refreshPlan); }
   if (updated.includes('run_km_edits')) safe(() => renderPlannedRuns());
+  if (updated.includes('daily_reviews')) safe(renderCoachReview);
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });
@@ -15649,6 +15784,7 @@ function applySyncUpdates(updated) {
 (async () => {
   const updated = await syncAll();
   applySyncUpdates(updated);
+  try { renderCoachReview(); } catch {}
 })();
 
 // Re-sync whenever the tab regains focus (e.g. switching back from another
