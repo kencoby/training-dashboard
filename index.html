@@ -6732,7 +6732,7 @@ const UKMLA_BLOCKS = [
 // left, with the last full day as the weak-areas recap. Past days are frozen in
 // 'ukmla_plan_snapshot' so a new shift only moves days that haven't happened.
 const UKMLA_EXAM_DATE = '2027-01-18';
-const UKMLA_PLAN_START = '2026-11-30'; // restarted 29 Nov 2026 to begin Mon 30 Nov — covers every block again from scratch
+const UKMLA_PLAN_START = '2026-12-03'; // restarted 2 Dec 2026 to begin Thu 3 Dec — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
 function _ukmlaDayKind(ds) {
@@ -6741,8 +6741,10 @@ function _ukmlaDayKind(ds) {
   try { shifts = getDayEvents(ds).filter(e => e.kind === 'shift' || e.calendar === 'v'); } catch {} // 'v' = bank shifts calendar
   const longest = shifts.reduce((m, e) => Math.max(m, (e.e || 0) - (e.s || 0)), 0);
   const name = shifts[0] ? String(shifts[0].title || 'shift').split(' - ')[0] : '';
+  // 12 h-type shifts (10 h+): no revision. Shorter shifts (e.g. 07:00–15:00
+  // earlies): still a topic day, one system instead of two. No shift: two.
   if (longest >= 600) return { kind: 'shift', why: `${name} shift` };
-  if (longest >= 360) return { kind: 'light', why: `${name} shift` };
+  if (longest >= 240) return { kind: 'short', why: `${name} shift ${_hm(shifts[0].s)}–${_hm(shifts[0].e)}` };
   return { kind: 'full' };
 }
 const _ukDay = (ds, label, groups, ids) => ({ date: ds, label, groups, ids: ids || [] });
@@ -6778,6 +6780,20 @@ const _ukSecondDay = (ds, blocks) => {
     setTimeout(() => { try { syncPush('ukmla_progress', prog); syncPush('ukmla_scores', scores); } catch {} }, 3000);
   } catch {}
 })();
+// One-off (2 Dec 2026): plan restarted from 3 Dec — forget frozen days and ticks before then.
+(function ukmlaRestart20261203() {
+  try {
+    if (localStorage.getItem('ukmla_restart_2026_12_03')) return;
+    const snap = _ukmlaSnapshot();
+    Object.keys(snap).forEach(k => { if (k <= UKMLA_PLAN_START) delete snap[k]; });
+    const prog = JSON.parse(localStorage.getItem('ukmla_progress') || '{}') || {};
+    Object.keys(prog).forEach(k => { if (k <= UKMLA_PLAN_START) delete prog[k]; });
+    localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap));
+    localStorage.setItem('ukmla_progress', JSON.stringify(prog));
+    localStorage.setItem('ukmla_restart_2026_12_03', '1');
+    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap); syncPush('ukmla_progress', prog); } catch {} }, 3000);
+  } catch {}
+})();
 // One-off (29 Nov 2026): plan restarted — forget the frozen days of the 24 Nov plan.
 (function ukmlaRestart20261129() {
   try {
@@ -6811,34 +6827,40 @@ function ukmlaBuildPlan() {
   dates.forEach(ds => {
     if (new Date(ds + 'T12:00:00').getDay() !== 0 || ds === UKMLA_PLAN_START || ds === '2027-01-17') return;
     if (['shift', 'off'].includes(kinds[ds].kind)) return;
-    kinds[ds] = { kind: 'rest', why: kinds[ds].kind === 'light' ? `rest day (${kinds[ds].why})` : 'rest day' };
+    kinds[ds] = { kind: 'rest', why: kinds[ds].kind === 'short' ? `rest day (${kinds[ds].why})` : 'rest day' };
   });
   kinds['2027-01-17'] = { kind: 'eve' };
   // frozen days keep what they were; note the blocks they used
   dates.forEach(ds => { if (frozen(ds)) (snap[ds].ids || []).forEach(id => used.add(id)); });
   const blocks1 = UKMLA_BLOCKS.filter(b => !used.has(b.id));
   const blocks2 = UKMLA_BLOCKS.filter(b => !used.has('p2:' + b.id));
-  const fullDays = dates.filter(ds => !frozen(ds) && kinds[ds].kind === 'full');
-  // December: first pass at ~2 blocks a day, then the high-yield second pass.
-  // January: alternate mock days and a third high-yield pass; last full day = recap.
+  // Revision days: full days take 2 systems (first pass) / 4 (high-yield second
+  // pass); short-shift days take half that.
+  const fullDays = dates.filter(ds => !frozen(ds) && ['full', 'short'].includes(kinds[ds].kind));
+  const isShort = ds => kinds[ds].kind === 'short';
   const blocks3 = UKMLA_BLOCKS.filter(b => !used.has('p3:' + b.id));
   const split = (arr, n) => { const g = []; for (let i = 0; i < n; i++) { const part = arr.slice(Math.floor(i * arr.length / n), Math.floor((i + 1) * arr.length / n)); if (part.length) g.push(part); } return g; };
-  const decDays = fullDays.filter(ds => ds < '2027-01-01'), janDays = fullDays.filter(ds => ds >= '2027-01-01');
-  const recapDay = janDays.length ? janDays[janDays.length - 1] : (decDays.length ? decDays[decDays.length - 1] : null);
-  const decUse = decDays.filter(ds => ds !== recapDay), janUse = janDays.filter(ds => ds !== recapDay);
-  const p2Min = blocks2.length ? Math.min(Math.ceil(blocks2.length / 3), Math.max(0, decUse.length - 1)) : 0;
-  const p1Days = blocks1.length ? Math.max(1, Math.min(Math.ceil(blocks1.length / 2), decUse.length + janUse.length - p2Min)) : 0;
-  const p1 = split(blocks1, p1Days);
-  const p2Days = blocks2.length ? Math.max(1, Math.min(blocks2.length, decUse.length - Math.min(p1.length, decUse.length))) : 0;
-  const p2 = split(blocks2, p2Days);
-  const queue = [...p1.map(g => ['p1', g]), ...p2.map(g => ['p2', g])];
+  const janFullOnly = fullDays.filter(ds => ds >= '2027-01-01' && !isShort(ds));
+  const recapDay = janFullOnly.length ? janFullOnly[janFullOnly.length - 1] : (fullDays.length ? fullDays[fullDays.length - 1] : null);
+  const useDays = fullDays.filter(ds => ds !== recapDay);
   const assign = {};
-  [...decUse, ...janUse].forEach(ds => { if (queue.length) assign[ds] = queue.shift(); });
-  // remaining January days: alternate third pass and mocks (third pass first)
-  const janFree = janUse.filter(ds => !assign[ds]);
-  const nThird = blocks3.length ? Math.ceil(janFree.length / 2) : 0;
+  let q1 = blocks1.slice(), q2 = blocks2.slice(), di = 0;
+  for (; di < useDays.length && q1.length; di++) { const ds = useDays[di]; assign[ds] = ['p1', q1.splice(0, isShort(ds) ? 1 : 2)]; }
+  // Second pass should finish before January: spread it over December's remaining
+  // revision days (short days half), at least 4 systems a full day.
+  const decLeft = useDays.slice(di).filter(ds => ds < '2027-01-01');
+  const weight = decLeft.reduce((a, ds) => a + (isShort(ds) ? 0.5 : 1), 0);
+  const perFull = Math.max(4, weight ? Math.ceil(q2.length / weight) : 4);
+  for (; di < useDays.length && q2.length; di++) { const ds = useDays[di]; assign[ds] = ['p2', q2.splice(0, isShort(ds) ? Math.ceil(perFull / 2) : perFull)]; }
+  // what's left (January): third pass on short days and every other full day, mocks on the rest
+  const janFree = useDays.slice(di);
+  const nThird = blocks3.length ? Math.max(janFree.filter(isShort).length, Math.ceil(janFree.length / 2)) : 0;
   const p3 = split(blocks3, Math.max(1, nThird));
-  janFree.forEach((ds, i) => { assign[ds] = (i % 2 === 0 && p3.length) ? ['p3', p3.shift()] : ['mock']; });
+  let fullAlt = 0;
+  janFree.forEach(ds => {
+    if (isShort(ds)) { assign[ds] = p3.length ? ['p3', p3.shift()] : ['light']; return; }
+    assign[ds] = (fullAlt++ % 2 === 0 && p3.length) ? ['p3', p3.shift()] : ['mock'];
+  });
   dates.forEach(ds => {
     if (frozen(ds)) { out.push(snap[ds]); return; }
     const k = kinds[ds];
@@ -6849,9 +6871,11 @@ function ukmlaBuildPlan() {
     if (k.kind === 'eve') return out.push(_ukDay(ds, 'Exam eve — light recap', [{ subject: 'Recap', items: ['Skim your high-yield notes and flagged Anki cards', 'Early night: pack ID, check exam venue and time'] }]));
     if (ds === recapDay) return out.push(_ukDay(ds, 'Weak areas recap', [{ subject: 'Recap', items: ['Re-do incorrect Passmedicine questions from the last 2 weeks', 'Review your lowest-scoring systems'] }, { subject: null, items: ['Mixed Passmedicine set + Anki reviews'] }]));
     const a = assign[ds];
+    if (a && a[0] === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
     if (!a || a[0] === 'mock') return out.push(_ukDay(ds, 'Full mock + review', [{ subject: 'Mock', items: ['Timed mock: 100 mixed questions (Passmedicine mock or MLA practice paper)', 'Review every wrong answer and add Anki cards'] }]));
-    if (a[0] === 'p1') return out.push(_ukBlockDay(ds, a[1]));
+    if (a[0] === 'p1') { const d1 = _ukBlockDay(ds, a[1]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
     const d = _ukSecondDay(ds, a[1]);
+    if (isShort(ds)) d.label += ` · ${k.why}`;
     if (a[0] === 'p3') { d.label = d.label.replace('Second pass', 'Third pass'); d.groups.forEach(g => { if (g.subject) g.subject = g.subject.replace('(second pass)', '(third pass)'); }); d.ids = a[1].map(b => 'p3:' + b.id); }
     out.push(d);
   });
@@ -7655,7 +7679,7 @@ function renderUkmlaPlan() {
 }
 // Catch-up only counts from the current schedule's start (cleared 13 Nov 2026,
 // when the plan switched to whole subjects); older plan days are ignored.
-const UKMLA_CATCHUP_FROM = '2026-11-30';
+const UKMLA_CATCHUP_FROM = '2026-12-03';
 function ukmlaPastIncompleteByDay(progress, todayStr) {
   return UKMLA_REVISION_PLAN
     .filter(day => day.date < todayStr && day.date >= UKMLA_CATCHUP_FROM)
