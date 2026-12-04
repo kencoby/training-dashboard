@@ -3,9 +3,9 @@
 // day_reports (last 7 days) and daily_reviews (today + last 3 days), asks the
 // AI for one blunt review, appends it to today's list in daily_reviews.
 //
-// AI used, in order: Anthropic (if ANTHROPIC_API_KEY is set; ANTHROPIC_MODEL to
-// override the model), Cloudflare Workers AI (binding "AI"), Gemini
-// (GEMINI_API_KEY + USE_GEMINI=1).
+// AI used, in order, falling through to the next if one fails: Anthropic (if
+// ANTHROPIC_API_KEY is set), Gemini (GEMINI_API_KEY; GEMINI_MODEL to pin a model,
+// COACH_USE_GEMINI=0 to skip it), Cloudflare Workers AI (binding "AI").
 import { sbGet, sbSet } from './_supabase.js';
 
 const CORS = {
@@ -42,35 +42,55 @@ function extractJson(text) {
   return JSON.parse(a >= 0 && b > a ? s.slice(a, b + 1) : s);
 }
 
+async function askAnthropic(env, system, user) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 1500, system, messages: [{ role: 'user', content: user }] })
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error(`Anthropic: ${d.error?.message || res.status}`);
+  return (d.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+}
+async function askGemini(env, system, user) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-flash-latest'}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      generationConfig: { maxOutputTokens: 8192, temperature: 0.7, responseMimeType: 'application/json' }
+    })
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error(`Gemini: ${d.error?.message || res.status}`);
+  const text = (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
+  if (!text) throw new Error(`Gemini: empty reply (${d.candidates?.[0]?.finishReason || 'no candidates'})`);
+  return text;
+}
+async function askWorkersAI(env, system, user) {
+  const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 1500
+  });
+  const r = out.response;
+  return r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r);
+}
+// Best available first; if one fails (quota, outage, bad JSON) the next one is tried.
 async function ask(env, system, user) {
-  if (env.ANTHROPIC_API_KEY) {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 1500, system, messages: [{ role: 'user', content: user }] })
-    });
-    const d = await res.json();
-    if (!res.ok) throw new Error(`Anthropic: ${d.error?.message || res.status}`);
-    return { text: (d.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), via: 'claude' };
+  const order = [];
+  if (env.ANTHROPIC_API_KEY) order.push(['claude', askAnthropic]);
+  if (env.GEMINI_API_KEY && env.COACH_USE_GEMINI !== '0') order.push(['gemini', askGemini]);
+  if (env.AI) order.push(['workers-ai', askWorkersAI]);
+  if (!order.length) throw new Error('No AI configured: add GEMINI_API_KEY (free at aistudio.google.com) in Cloudflare Pages');
+  const errors = [];
+  for (const [via, fn] of order) {
+    try {
+      const out = extractJson(await fn(env, system, user));
+      if (out && out.text && out.headline) return { out, via };
+      errors.push(`${via}: reply missing the review`);
+    } catch (e) { errors.push(e.message); }
   }
-  if (env.AI) {
-    const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 1500
-    });
-    const r = out.response;
-    return { text: r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r), via: 'workers-ai' };
-  }
-  if (env.GEMINI_API_KEY && env.USE_GEMINI === '1') {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-flash-latest'}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 4096, responseMimeType: 'application/json' } })
-    });
-    const d = await res.json();
-    if (!res.ok) throw new Error(`Gemini: ${d.error?.message || res.status}`);
-    return { text: (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(''), via: 'gemini' };
-  }
-  throw new Error('No AI configured: add ANTHROPIC_API_KEY (or a Workers AI binding named "AI") in Cloudflare Pages');
+  throw new Error(errors.join(' · '));
 }
 
 export async function onRequest({ request, env }) {
@@ -107,10 +127,8 @@ EARLIER REVIEWS (today and the last 3 days — follow up on what you told him):
 ${JSON.stringify(pastReviews)}`;
 
   let out, via;
-  try {
-    const r = await ask(env, SYSTEM, user); via = r.via;
-    out = extractJson(r.text);
-  } catch (e) { return json(502, { error: e.message }); }
+  try { ({ out, via } = await ask(env, SYSTEM, user)); }
+  catch (e) { return json(502, { error: e.message }); }
   const score = Math.max(1, Math.min(10, Math.round(+out.score || 0))) || null;
   if (!out.text || !out.headline) return json(502, { error: 'The AI reply was missing the review text' });
   const entry = { at: now.hm, kind, score, headline: String(out.headline).slice(0, 90), text: String(out.text), manual: true, via };
