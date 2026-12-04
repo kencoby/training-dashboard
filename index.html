@@ -5303,6 +5303,10 @@ function _runMinutes(type, ds) {
 // dl:<item id>, osce:<from date>, walk, train:<session type>.
 const PLAN_FLEX = ['training', 'training-unplaced', 'revision', 'task', 'task-unplaced', 'task-next', 'daylist', 'osce', 'walk'];
 const PLAN_FIXED = ['shift', 'event', 'meal', 'routine', 'missed', 'wind'];
+// What a moved block can't sit on: calendar commitments, missed slots, and blocks
+// given an exact time. Dinner/breakfast and "evening"-type preferences move out of the way instead.
+const PLAN_HARD = ['shift', 'event', 'missed'];
+const _planIsHard = b => PLAN_HARD.includes(b.type) || !!b.pinned || !!(b.session && b.session.chosenTime === true);
 function _planPins() { try { return JSON.parse(localStorage.getItem('plan_pins')) || {}; } catch { return {}; } }
 function _planBlockLen(b) {
   if (b.s != null && b.e != null && b.e > b.s) return b.e - b.s;
@@ -5323,8 +5327,8 @@ function _applyPlanPins(ds, blocks) {
     else if (b.type === 'walk') b.pkey = 'walk';
     else if ((b.type === 'training' || b.type === 'training-unplaced') && b.session) b.pkey = 'train:' + (b.session.swappedFrom || b.session.type);
   });
-  const pins = _planPins()[ds];
-  if (!pins || !Object.keys(pins).length) return;
+  const pins = _planPins()[ds] || {};
+  if (!Object.keys(pins).length && !blocks.some(b => b.session && b.session.chosenTime === true)) return;
   const toUnplaced = { task: 'task-unplaced', training: 'training-unplaced' };
   const fromUnplaced = { 'task-unplaced': 'task', 'training-unplaced': 'training' };
   blocks.forEach(b => {
@@ -5335,8 +5339,8 @@ function _applyPlanPins(ds, blocks) {
   });
   const wind = blocks.find(b => b.type === 'wind');
   const limit = wind ? wind.s : 24 * 60;
-  const occ = blocks.filter(b => b.s != null && b.e > b.s && (PLAN_FIXED.includes(b.type) || b.pinned || (b.session && b.session.chosenTime))).map(b => [b.s, b.e]);
-  blocks.filter(b => PLAN_FLEX.includes(b.type) && !b.pinned && !(b.session && b.session.chosenTime) && b.s != null && b.e > b.s)
+  const occ = blocks.filter(b => b.s != null && b.e > b.s && _planIsHard(b)).map(b => [b.s, b.e]);
+  blocks.filter(b => (PLAN_FLEX.includes(b.type) || b.type === 'meal' || b.type === 'routine') && !_planIsHard(b) && b.s != null && b.e > b.s)
     .sort((a, b) => a.s - b.s).forEach(b => {
       const len = b.e - b.s;
       let t = b.s, hit;
@@ -5909,7 +5913,7 @@ function planBlocksHtml(plan, opts = {}) {
     let moveBtn = '', handle = '', dattr = '';
     if (b.s != null && b.e != null) dattr += ` data-ps="${b.s}" data-pe="${b.e}"`;
     dattr += ` data-title="${escHtml(String(b.title).replace(/^\S+\s+/, '').slice(0, 40))}"`;
-    if (PLAN_FIXED.includes(b.type) || b.pinned || (b.session && b.session.chosenTime)) dattr += ' data-fixed="1"';
+    if (_planIsHard(b)) dattr += ' data-fixed="1"';
     if (b.pkey && plan.ds >= _todayS && b.type !== 'task-next') {
       let mi = null;
       if (b.type === 'revision') mi = { kind: 'revision', refs: (b.items || []).filter(i => i.ref).map(i => i.ref) };
