@@ -3142,7 +3142,7 @@ function swapTaskForDay(ds, outId, inId) {
   _refreshPlan();
 }
 
-function _refreshPlan() { try { if (typeof renderDayList === 'function') renderDayList(); } catch {} _refreshPlanInner(); try { scheduleDayReport(); } catch {} }
+function _refreshPlan() { if (typeof _planDragging !== 'undefined' && _planDragging) { _planRefreshPending = true; return; } try { if (typeof renderDayList === 'function') renderDayList(); } catch {} _refreshPlanInner(); try { scheduleDayReport(); } catch {} }
 // Home (desktop): critical tasks and today's revision topics, tickable, under today's training.
 function renderHomeFocus() {
   const el = document.getElementById('home-focus');
@@ -5396,59 +5396,110 @@ function openPlanMove(ev, k) {
       ${missKey ? `<div style="display:flex;gap:5px"><button onclick="closePlanMove();markMissed('${missKey}','${tomorrow}')" style="${btn};font-weight:700">→ ${ds === today ? 'Tomorrow' : 'Next day'}</button><button onclick="closePlanMove();openMissed(event,'${missKey}')" style="${btn}">Pick a day / drop…</button></div>`
         : `<div style="font-size:11.5px;color:#A6937F">${key.startsWith('train:') ? 'Training days are changed on the Training calendar.' : 'This one can only move within the day.'}</div>`}
     </div>
-    <div style="font-size:11px;color:#A6937F;margin-top:8px">Tip: drag ⠿ to put it somewhere else in the day.</div>`;
+    <div style="font-size:11px;color:#A6937F;margin-top:8px">Tip: drag the block (long-press on a phone) to put it somewhere else in the day.</div>`;
   document.body.appendChild(pop);
   const r = ev.target.getBoundingClientRect();
   pop.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)) + 'px';
   pop.style.left = Math.max(8, Math.min(r.left - 150, window.innerWidth - pop.offsetWidth - 8)) + 'px';
   setTimeout(() => document.addEventListener('click', function h(e) { if (!pop.contains(e.target)) { closePlanMove(); document.removeEventListener('click', h); } }), 0);
 }
-// ⠿ drag: drop a block after another one and it starts when that one ends
-// (or just before the first block if dropped at the top). Works with mouse and touch.
-function planDragStart(ev, handle) {
-  const row = handle.closest('[data-pkey]'); if (!row) return;
-  ev.preventDefault(); ev.stopPropagation();
-  const list = row.parentElement;
-  const rows = [...list.children].filter(r => r !== row && r.dataset.ps != null && r.dataset.ps !== '');
-  const startY = ev.clientY, rect = row.getBoundingClientRect();
-  let moved = false, insertAt = -1;
-  const line = document.createElement('div');
-  line.style.cssText = 'position:fixed;height:3px;background:#7c3aed;border-radius:2px;z-index:2999;pointer-events:none;display:none';
-  document.body.appendChild(line);
-  try { handle.setPointerCapture(ev.pointerId); } catch {}
-  row.style.position = 'relative'; row.style.zIndex = '5';
+// Drag a block (the whole row; long-press on a phone, or straight away on ⠿):
+// drop it after another block and it starts when that one ends (or just before
+// the first if dropped at the top). It can't sit on placement/shift/dinner or a
+// block with a time you've set, so it goes to the first free time after those,
+// and a message says where it went. Plan refreshes wait until the drop.
+let _planDragging = false, _planRefreshPending = false;
+function planToast(msg) {
+  let t = document.getElementById('plan-toast');
+  if (!t) {
+    t = document.createElement('div'); t.id = 'plan-toast';
+    t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:4000;background:#2B2118;color:#fff;font-size:13px;line-height:1.35;padding:10px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:min(440px,calc(100vw - 32px));transition:opacity .2s';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.opacity = '1'; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = '0'; setTimeout(() => { t.style.display = 'none'; }, 250); }, 4500);
+}
+function planRowDown(ev, row) {
+  if (ev.button > 0) return;
+  if (ev.target.closest('button, input, a, select, label, textarea')) return;
+  const onHandle = !!ev.target.closest('.plan-handle');
+  const touch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
+  const x0 = ev.clientX, y0 = ev.clientY, pid = ev.pointerId;
+  let started = false, timer = null, insertAt = -1, line = null, rows = [];
+  const cleanup = () => {
+    clearTimeout(timer);
+    window.removeEventListener('pointermove', onMove, true); window.removeEventListener('pointerup', onUp, true); window.removeEventListener('pointercancel', onCancel, true);
+    document.removeEventListener('touchmove', blockScroll, { passive: false, capture: true });
+    if (line) line.remove();
+    row.style.transform = ''; row.style.opacity = ''; row.style.boxShadow = ''; row.style.zIndex = ''; row.style.position = '';
+    document.body.style.userSelect = ''; document.body.style.webkitUserSelect = '';
+    _planDragging = false;
+    if (_planRefreshPending) { _planRefreshPending = false; setTimeout(_refreshPlan, 0); }
+  };
+  const blockScroll = e => { if (started) e.preventDefault(); };
+  const begin = () => {
+    started = true; _planDragging = true;
+    rows = [...row.parentElement.children].filter(r => r !== row && r.dataset.ps != null && r.dataset.ps !== '');
+    line = document.createElement('div');
+    line.style.cssText = 'position:fixed;height:3px;background:#7c3aed;border-radius:2px;z-index:2999;pointer-events:none;display:none';
+    document.body.appendChild(line);
+    row.style.position = 'relative'; row.style.zIndex = '5'; row.style.opacity = '.8'; row.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)';
+    document.body.style.userSelect = 'none'; document.body.style.webkitUserSelect = 'none';
+    try { window.getSelection().removeAllRanges(); } catch {}
+    if (touch && navigator.vibrate) try { navigator.vibrate(15); } catch {}
+  };
   const onMove = e => {
-    const dy = e.clientY - startY;
-    if (!moved && Math.abs(dy) < 6) return;
-    moved = true;
-    row.style.transform = `translateY(${dy}px)`; row.style.opacity = '.75'; row.style.boxShadow = '0 6px 18px rgba(0,0,0,.15)';
+    if (e.pointerId !== pid) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!started) {
+      if (touch && !onHandle) { if (Math.hypot(dx, dy) > 8) cleanup(); return; } // moving before the long-press = scrolling
+      if (Math.hypot(dx, dy) < 6) return;
+      begin();
+    }
+    e.preventDefault();
+    row.style.transform = `translateY(${dy}px)`;
     insertAt = rows.findIndex(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
     if (insertAt < 0) insertAt = rows.length;
-    const ref = rows[insertAt] || rows[rows.length - 1];
-    if (!ref) return;
+    const ref = rows[insertAt] || rows[rows.length - 1]; if (!ref) return;
     const rb = ref.getBoundingClientRect();
     line.style.display = 'block'; line.style.left = rb.left + 'px'; line.style.width = rb.width + 'px';
     line.style.top = (rows[insertAt] ? rb.top - 3 : rb.bottom + 1) + 'px';
   };
-  const onUp = () => {
-    handle.removeEventListener('pointermove', onMove); handle.removeEventListener('pointerup', onUp); handle.removeEventListener('pointercancel', onUp);
-    line.remove(); row.style.transform = ''; row.style.opacity = ''; row.style.boxShadow = ''; row.style.zIndex = '';
-    if (!moved || insertAt < 0) return;
-    const ds = row.dataset.ds, key = row.dataset.pkey, len = +row.dataset.len || 30;
-    const prev = rows[insertAt - 1], next = rows[insertAt];
+  const onCancel = e => { if (e.pointerId === pid) cleanup(); };
+  const onUp = e => {
+    if (e.pointerId !== pid) return;
+    const wasDrag = started, at = insertAt;
+    cleanup();
+    if (!wasDrag) return;
+    // swallow the click that follows a drag (it would open/close the row)
+    const swallow = ce => { ce.stopPropagation(); ce.preventDefault(); };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, true), 300);
+    if (at < 0) return;
+    const ds = row.dataset.ds, key = row.dataset.pkey, len = +row.dataset.len || 30, name = row.dataset.title || 'Block';
+    const prev = rows[at - 1], next = rows[at];
     let t = prev ? +prev.dataset.pe : next ? +next.dataset.ps - len : null;
     if (t == null || isNaN(t)) return;
     const today = new Date().toLocaleDateString('en-CA'), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     if (ds === today) t = Math.max(t, Math.ceil(nowMin / 5) * 5);
-    // don't land on a placement/shift/meal or another block you've placed: start after it
-    const fixed = rows.filter(r => r.dataset.fixed === '1').map(r => [+r.dataset.ps, +r.dataset.pe]).filter(([a, b]) => b > a);
-    let hit; while ((hit = fixed.filter(([a, b]) => a < t + len && b > t)).length) t = Math.max(...hit.map(x => x[1]));
-    if (+row.dataset.ps === t) return;
+    const want = t, bumped = [];
+    const fixed = rows.filter(r => r.dataset.fixed === '1').map(r => ({ s: +r.dataset.ps, e: +r.dataset.pe, n: r.dataset.title || 'a fixed block' })).filter(f => f.e > f.s);
+    let hit; while ((hit = fixed.filter(f => f.s < t + len && f.e > t)).length) { hit.forEach(f => { if (!bumped.includes(f.n)) bumped.push(f.n); }); t = Math.max(...hit.map(f => f.e)); }
+    t = Math.round(t / 5) * 5;
+    const cur = +row.dataset.ps;
+    if (!isNaN(cur) && Math.abs(cur - t) < 5) {
+      planToast(bumped.length ? `${name} can't go there: it doesn't fit before ${bumped.join(' / ')}, so it stays at ${_hm(cur)}. Use ⋯ to pick an exact time.` : `${name} is already there.`);
+      return;
+    }
     setPlanPin(ds, key, t);
+    planToast(`${name} → ${_hm(t)}${t > want + 4 && bumped.length ? ` (first free time after ${bumped.join(' / ')})` : ''}. Anything it overlapped moves later. ⋯ → “Let the plan choose” undoes it.`);
   };
-  handle.addEventListener('pointermove', onMove);
-  handle.addEventListener('pointerup', onUp);
-  handle.addEventListener('pointercancel', onUp);
+  window.addEventListener('pointermove', onMove, true);
+  window.addEventListener('pointerup', onUp, true);
+  window.addEventListener('pointercancel', onCancel, true);
+  document.addEventListener('touchmove', blockScroll, { passive: false, capture: true });
+  if (touch && !onHandle) timer = setTimeout(begin, 350); // long-press
+  if (onHandle || !touch) ev.preventDefault(); // stop text selection (mouse) / scrolling (handle)
 }
 function planDay(ds, opts = {}) {
   const busyBlocks = getBusyBlocks(ds);
@@ -5857,6 +5908,7 @@ function planBlocksHtml(plan, opts = {}) {
     if (b.pinned) sub = (sub ? sub + ' · ' : '') + '📌 your time';
     let moveBtn = '', handle = '', dattr = '';
     if (b.s != null && b.e != null) dattr += ` data-ps="${b.s}" data-pe="${b.e}"`;
+    dattr += ` data-title="${escHtml(String(b.title).replace(/^\S+\s+/, '').slice(0, 40))}"`;
     if (PLAN_FIXED.includes(b.type) || b.pinned || (b.session && b.session.chosenTime)) dattr += ' data-fixed="1"';
     if (b.pkey && plan.ds >= _todayS && b.type !== 'task-next') {
       let mi = null;
@@ -5868,8 +5920,8 @@ function planBlocksHtml(plan, opts = {}) {
       const len = _planBlockLen(b);
       const k = _planMoveKey({ ds: plan.ds, key: b.pkey, title: b.title, s: b.s, len, missKey });
       moveBtn = ` <button onclick="openPlanMove(event,'${k}')" title="Move it: another time or another day" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;font-size:11px;line-height:1;padding:2px 6px;cursor:pointer;vertical-align:1px;color:#7A6656;font-weight:700">⋯</button>`;
-      handle = `<span onpointerdown="planDragStart(event,this)" onclick="event.stopPropagation()" title="Drag to move" style="cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:#B9AC9C;font-size:14px;line-height:1;padding:0 3px;margin-left:-4px;flex-shrink:0;align-self:center">⠿</span>`;
-      dattr += ` data-ds="${plan.ds}" data-pkey="${escHtml(b.pkey)}" data-len="${len}"`;
+      handle = `<span class="plan-handle" onclick="event.stopPropagation()" title="Drag to move" style="cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:#B9AC9C;font-size:14px;line-height:1;padding:0 3px;margin-left:-4px;flex-shrink:0;align-self:center">⠿</span>`;
+      dattr += ` data-ds="${plan.ds}" data-pkey="${escHtml(b.pkey)}" data-len="${len}" onpointerdown="planRowDown(event,this)"`;
     }
     const faded = b.type === 'optional' ? 'opacity:.55;' : '';
     if (opts.compact) {
