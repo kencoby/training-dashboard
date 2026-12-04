@@ -2743,7 +2743,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -3869,7 +3869,7 @@ function openMissed(ev, key) {
   pop.style.cssText = 'position:fixed;z-index:3000;background:#fff;border:1px solid #EADFD1;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px;width:min(290px,92vw);max-height:60vh;overflow-y:auto;font-size:13px';
   const row = (onclick, label, sub) => `<button onclick="${onclick}" style="display:block;width:100%;text-align:left;border:none;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;font:inherit;color:inherit" onmouseover="this.style.background='#F7F1EA'" onmouseout="this.style.background='none'">${label}${sub ? `<span style="display:block;font-size:11px;color:#A6937F">${sub}</span>` : ''}</button>`;
   const dropSub = info.kind === 'revision' ? 'Leaves it in your UKMLA catch-up list' : info.kind === 'osce' ? 'A new station comes up each day' : 'It comes back on a later day as usual';
-  pop.innerHTML = `<div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px 6px">Missed “${escHtml(info.title)}” · move it to</div>`
+  pop.innerHTML = `<div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px 6px">${info.move ? 'Move' : 'Missed'} “${escHtml(info.title)}” · ${info.move ? 'to' : 'move it to'}</div>`
     + days.map(d => row(`markMissed('${key}','${d.ds}')`, d.label + (d.ds === today ? ' (later today)' : ''), d.spare != null ? `${_fmtHrs(d.spare)} spare` : '')).join('')
     + `<div style="border-top:1px solid #F3EADF;margin-top:4px;padding-top:4px">${row(`markMissed('${key}',null)`, '🗑 Just drop it', dropSub)}</div>`
     + `<div style="text-align:right;padding-top:2px"><button onclick="closeMissed()" style="border:none;background:none;color:#A6937F;cursor:pointer;font:inherit;font-size:12px">Cancel</button></div>`;
@@ -5294,6 +5294,162 @@ function _runMinutes(type, ds) {
   const km = (typeof plannedRunKm === 'function') ? plannedRunKm(type, ds) : null;
   return Math.max(30, Math.min(120, Math.round((km || 6) * 5.5 + 10)));
 }
+// ── Moving blocks in the plan ───────────────────────────────────────────────
+// plan_pins (synced, kept 7 days): { ds: { blockKey: startMinute } }. A pinned
+// block keeps your time; any planned block it now overlaps slides to the next
+// free time after it (or drops to "no slot" if the evening runs out). Training
+// times go through session_times (🕒) so the planner's own rules still apply.
+// Block keys: rev0/rev1… (revision blocks in plan order), anki, task:<id>,
+// dl:<item id>, osce:<from date>, walk, train:<session type>.
+const PLAN_FLEX = ['training', 'training-unplaced', 'revision', 'task', 'task-unplaced', 'task-next', 'daylist', 'osce', 'walk'];
+const PLAN_FIXED = ['shift', 'event', 'meal', 'routine', 'missed', 'wind'];
+function _planPins() { try { return JSON.parse(localStorage.getItem('plan_pins')) || {}; } catch { return {}; } }
+function _planBlockLen(b) {
+  if (b.s != null && b.e != null && b.e > b.s) return b.e - b.s;
+  if (b.task) return (typeof taskDuration === 'function' ? taskDuration(b.task) : 0) || 30;
+  if (b.item) return b.item.dur || 15;
+  if (b.station) return b.station.mins || 20;
+  if (b.items) return b.items.reduce((m, i) => m + (i.min || 0), 0) || 30;
+  if (b.session) return b.session.tag === 'run' ? _runMinutes(b.session.type, '') : (b.session.dur || 75);
+  return 30;
+}
+function _applyPlanPins(ds, blocks) {
+  let rv = 0;
+  blocks.forEach(b => {
+    if (b.type === 'revision') b.pkey = b.title === '🧠 Evening Anki' ? 'anki' : 'rev' + (rv++);
+    else if ((b.type === 'task' || b.type === 'task-unplaced') && b.task) b.pkey = 'task:' + b.task.id;
+    else if (b.type === 'daylist' && b.dayItem) b.pkey = 'dl:' + b.dayItem;
+    else if (b.type === 'osce') b.pkey = 'osce:' + (b.osceFrom || ds);
+    else if (b.type === 'walk') b.pkey = 'walk';
+    else if ((b.type === 'training' || b.type === 'training-unplaced') && b.session) b.pkey = 'train:' + (b.session.swappedFrom || b.session.type);
+  });
+  const pins = _planPins()[ds];
+  if (!pins || !Object.keys(pins).length) return;
+  const toUnplaced = { task: 'task-unplaced', training: 'training-unplaced' };
+  const fromUnplaced = { 'task-unplaced': 'task', 'training-unplaced': 'training' };
+  blocks.forEach(b => {
+    if (!b.pkey || b.pkey.startsWith('train:') || pins[b.pkey] == null) return;
+    const len = _planBlockLen(b);
+    b.s = pins[b.pkey]; b.e = b.s + len; b.pinned = true;
+    if (fromUnplaced[b.type]) { b.type = fromUnplaced[b.type]; if (b.task) b.len = len; delete b.why; }
+  });
+  const wind = blocks.find(b => b.type === 'wind');
+  const limit = wind ? wind.s : 24 * 60;
+  const occ = blocks.filter(b => b.s != null && b.e > b.s && (PLAN_FIXED.includes(b.type) || b.pinned || (b.session && b.session.chosenTime))).map(b => [b.s, b.e]);
+  blocks.filter(b => PLAN_FLEX.includes(b.type) && !b.pinned && !(b.session && b.session.chosenTime) && b.s != null && b.e > b.s)
+    .sort((a, b) => a.s - b.s).forEach(b => {
+      const len = b.e - b.s;
+      let t = b.s, hit;
+      while ((hit = occ.filter(([a, e]) => a < t + len && e > t)).length) t = Math.max(...hit.map(x => x[1]));
+      if (t === b.s) { occ.push([b.s, b.e]); return; }
+      if (t + len > limit) {
+        b.s = b.e = null; b.why = 'pushed out by a block you moved — move it or another one';
+        if (toUnplaced[b.type]) b.type = toUnplaced[b.type];
+        return;
+      }
+      b.s = t; b.e = t + len; b.shifted = true; occ.push([b.s, b.e]);
+    });
+}
+function setPlanPin(ds, key, min) {
+  closePlanMove(); key = String(key);
+  if (min != null) min = Math.max(0, Math.min(24 * 60 - 5, Math.round(min / 5) * 5));
+  if (key.startsWith('train:')) { lfSetSessPref(ds, key.slice(6), min); return; }
+  const all = _planPins(); all[ds] = all[ds] || {};
+  if (min == null) delete all[ds][key]; else all[ds][key] = min;
+  if (!Object.keys(all[ds]).length) delete all[ds];
+  const cut = new Date(); cut.setDate(cut.getDate() - 7); const c = cut.toLocaleDateString('en-CA');
+  Object.keys(all).forEach(d => { if (d < c) delete all[d]; });
+  localStorage.setItem('plan_pins', JSON.stringify(all));
+  if (typeof syncPush === 'function') syncPush('plan_pins', all);
+  _refreshPlan();
+}
+function _isPinned(ds, key) {
+  key = String(key).replace(/\\'/g, "'");
+  if (key.startsWith('train:')) return typeof lfSessPref === 'function' && lfSessPref(ds, key.slice(6)) != null;
+  return ((_planPins()[ds] || {})[key]) != null;
+}
+// ⋯ on a block: new time that day, or another day.
+let _pmvReg = {}, _pmvSeq = 0;
+function _planMoveKey(info) { const k = 'pm' + (++_pmvSeq); _pmvReg[k] = info; return k; }
+function closePlanMove() { const p = document.getElementById('plan-move-pop'); if (p) p.remove(); }
+function openPlanMove(ev, k) {
+  ev.stopPropagation(); closePlanMove(); closeMissed();
+  const info = _pmvReg[k]; if (!info) return;
+  const { ds, title, s, len, missKey } = info, key = String(info.key).replace(/\\/g, '').replace(/'/g, "\\'");
+  const today = new Date().toLocaleDateString('en-CA'), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const btn = 'border:1px solid #E5DACB;background:#fff;border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer;color:#4A3B2E';
+  const q = (min, label) => `<button onclick="setPlanPin('${ds}','${key}',${min})" style="${btn}">${label}</button>`;
+  const quick = [];
+  if (ds === today) quick.push(q(Math.ceil(nowMin / 5) * 5, 'Now'));
+  if (s != null) { quick.push(q(s - 30, '−30 min'), q(s + 30, '+30 min'), q(s + 60, '+1 h')); }
+  const tomorrow = (() => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })();
+  const pop = document.createElement('div');
+  pop.id = 'plan-move-pop';
+  pop.style.cssText = 'position:fixed;z-index:3000;background:#fff;border:1px solid #EADFD1;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:12px;width:min(300px,92vw);font-size:13px;color:#4A3B2E';
+  pop.innerHTML = `<div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Move “${escHtml(title.length > 48 ? title.slice(0, 46) + '…' : title)}”</div>
+    <div style="font-size:12px;font-weight:700;margin-bottom:5px">${ds === today ? 'Later today' : 'Another time that day'}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px">${quick.join('')}</div>
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><span style="font-size:12px;color:#7A6656">Start at</span><input type="time" step="300" value="${s != null ? _hm(s) : ''}" onchange="if(this.value){const [h,m]=this.value.split(':').map(Number);setPlanPin('${ds}','${key}',h*60+m)}" style="border:1px solid #E5DACB;border-radius:8px;padding:4px 6px;font:inherit;font-size:13px"><span style="font-size:11px;color:#A6937F">${len} min</span></div>
+    ${_isPinned(ds, key) ? `<button onclick="setPlanPin('${ds}','${key}',null)" style="border:none;background:none;color:#8B7CF6;font:inherit;font-size:12px;cursor:pointer;padding:0;margin:2px 0 4px">↺ Let the plan choose the time</button>` : ''}
+    <div style="border-top:1px solid #F3EADF;margin-top:8px;padding-top:8px">
+      <div style="font-size:12px;font-weight:700;margin-bottom:5px">Another day</div>
+      ${missKey ? `<div style="display:flex;gap:5px"><button onclick="closePlanMove();markMissed('${missKey}','${tomorrow}')" style="${btn};font-weight:700">→ ${ds === today ? 'Tomorrow' : 'Next day'}</button><button onclick="closePlanMove();openMissed(event,'${missKey}')" style="${btn}">Pick a day / drop…</button></div>`
+        : `<div style="font-size:11.5px;color:#A6937F">${key.startsWith('train:') ? 'Training days are changed on the Training calendar.' : 'This one can only move within the day.'}</div>`}
+    </div>
+    <div style="font-size:11px;color:#A6937F;margin-top:8px">Tip: drag ⠿ to put it somewhere else in the day.</div>`;
+  document.body.appendChild(pop);
+  const r = ev.target.getBoundingClientRect();
+  pop.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left - 150, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+  setTimeout(() => document.addEventListener('click', function h(e) { if (!pop.contains(e.target)) { closePlanMove(); document.removeEventListener('click', h); } }), 0);
+}
+// ⠿ drag: drop a block after another one and it starts when that one ends
+// (or just before the first block if dropped at the top). Works with mouse and touch.
+function planDragStart(ev, handle) {
+  const row = handle.closest('[data-pkey]'); if (!row) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const list = row.parentElement;
+  const rows = [...list.children].filter(r => r !== row && r.dataset.ps != null && r.dataset.ps !== '');
+  const startY = ev.clientY, rect = row.getBoundingClientRect();
+  let moved = false, insertAt = -1;
+  const line = document.createElement('div');
+  line.style.cssText = 'position:fixed;height:3px;background:#7c3aed;border-radius:2px;z-index:2999;pointer-events:none;display:none';
+  document.body.appendChild(line);
+  try { handle.setPointerCapture(ev.pointerId); } catch {}
+  row.style.position = 'relative'; row.style.zIndex = '5';
+  const onMove = e => {
+    const dy = e.clientY - startY;
+    if (!moved && Math.abs(dy) < 6) return;
+    moved = true;
+    row.style.transform = `translateY(${dy}px)`; row.style.opacity = '.75'; row.style.boxShadow = '0 6px 18px rgba(0,0,0,.15)';
+    insertAt = rows.findIndex(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+    if (insertAt < 0) insertAt = rows.length;
+    const ref = rows[insertAt] || rows[rows.length - 1];
+    if (!ref) return;
+    const rb = ref.getBoundingClientRect();
+    line.style.display = 'block'; line.style.left = rb.left + 'px'; line.style.width = rb.width + 'px';
+    line.style.top = (rows[insertAt] ? rb.top - 3 : rb.bottom + 1) + 'px';
+  };
+  const onUp = () => {
+    handle.removeEventListener('pointermove', onMove); handle.removeEventListener('pointerup', onUp); handle.removeEventListener('pointercancel', onUp);
+    line.remove(); row.style.transform = ''; row.style.opacity = ''; row.style.boxShadow = ''; row.style.zIndex = '';
+    if (!moved || insertAt < 0) return;
+    const ds = row.dataset.ds, key = row.dataset.pkey, len = +row.dataset.len || 30;
+    const prev = rows[insertAt - 1], next = rows[insertAt];
+    let t = prev ? +prev.dataset.pe : next ? +next.dataset.ps - len : null;
+    if (t == null || isNaN(t)) return;
+    const today = new Date().toLocaleDateString('en-CA'), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    if (ds === today) t = Math.max(t, Math.ceil(nowMin / 5) * 5);
+    // don't land on a placement/shift/meal or another block you've placed: start after it
+    const fixed = rows.filter(r => r.dataset.fixed === '1').map(r => [+r.dataset.ps, +r.dataset.pe]).filter(([a, b]) => b > a);
+    let hit; while ((hit = fixed.filter(([a, b]) => a < t + len && b > t)).length) t = Math.max(...hit.map(x => x[1]));
+    if (+row.dataset.ps === t) return;
+    setPlanPin(ds, key, t);
+  };
+  handle.addEventListener('pointermove', onMove);
+  handle.addEventListener('pointerup', onUp);
+  handle.addEventListener('pointercancel', onUp);
+}
 function planDay(ds, opts = {}) {
   const busyBlocks = getBusyBlocks(ds);
   const dayList = (typeof getDayList === 'function') ? getDayList(ds) : [];
@@ -5653,6 +5809,8 @@ function planDay(ds, opts = {}) {
       blocks.push({ s: sb.by, e: sb.by, title: '😴 Asleep', type: 'wake', note: sb.by < sb.target ? (sb.payback && sb.by === sb.target - 30 ? `30 min early to pay back sleep debt` : `earlier than your ${_hm(sb.target)} latest, for ${SLEEP_NEED_HOURS}h before ${_hm(sb.wake)}`) : `your latest · ${_hm(sb.wake)} wake tomorrow` });
     }
   } catch {}
+  // Your moves: blocks you've dragged or given a time keep it; what they now overlap slides later.
+  try { _applyPlanPins(ds, blocks); } catch (e) { console.warn('plan pins', e); }
   const shortBy = queue.reduce((s, q) => s + q.min, 0);
   const freeLeft = free.reduce((s, [a, b]) => s + (b - a), 0);
   blocks.sort((a, b) => (a.s ?? 9999) - (b.s ?? 9999));
@@ -5695,23 +5853,41 @@ function planBlocksHtml(plan, opts = {}) {
       ? ` <button onclick="event.stopPropagation();lfOpenSessTime(event,'${plan.ds}','${String(b.session.swappedFrom || b.session.type).replace(/'/g, "\\'")}')" title="Choose when to do this" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;font-size:11px;line-height:1;padding:2px 5px;cursor:pointer;vertical-align:1px;color:#7A6656">🕒</button>` : '';
     const swapBtn = clockBtn + ((b.task && plan.ds && ['task', 'task-unplaced', 'task-next'].includes(b.type))
       ? ` <button onclick="event.stopPropagation();openTaskSwap(event,'${plan.ds}','${b.task.id}')" title="Swap this task for another, or move it off this day" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;font-size:11px;line-height:1;padding:2px 5px;cursor:pointer;vertical-align:1px;color:#7A6656">⇄</button>` : '');
+    // ⠿ drag / ⋯ move (see setPlanPin)
+    if (b.pinned) sub = (sub ? sub + ' · ' : '') + '📌 your time';
+    let moveBtn = '', handle = '', dattr = '';
+    if (b.s != null && b.e != null) dattr += ` data-ps="${b.s}" data-pe="${b.e}"`;
+    if (PLAN_FIXED.includes(b.type) || b.pinned || (b.session && b.session.chosenTime)) dattr += ' data-fixed="1"';
+    if (b.pkey && plan.ds >= _todayS && b.type !== 'task-next') {
+      let mi = null;
+      if (b.type === 'revision') mi = { kind: 'revision', refs: (b.items || []).filter(i => i.ref).map(i => i.ref) };
+      else if ((b.type === 'task' || b.type === 'task-unplaced') && b.task) mi = { kind: 'task', taskId: b.task.id };
+      else if (b.type === 'daylist' && !b.session) mi = { kind: 'daylist', itemId: b.dayItem };
+      else if (b.type === 'osce') mi = { kind: 'osce', osceFrom: b.osceFrom || plan.ds };
+      const missKey = mi && (mi.kind !== 'revision' || mi.refs.length) ? _missedKey({ ...mi, ds: plan.ds, s: passed ? b.s : null, e: passed ? b.e : null, title: b.title, move: !passed }) : null;
+      const len = _planBlockLen(b);
+      const k = _planMoveKey({ ds: plan.ds, key: b.pkey, title: b.title, s: b.s, len, missKey });
+      moveBtn = ` <button onclick="openPlanMove(event,'${k}')" title="Move it: another time or another day" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;font-size:11px;line-height:1;padding:2px 6px;cursor:pointer;vertical-align:1px;color:#7A6656;font-weight:700">⋯</button>`;
+      handle = `<span onpointerdown="planDragStart(event,this)" onclick="event.stopPropagation()" title="Drag to move" style="cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:#B9AC9C;font-size:14px;line-height:1;padding:0 3px;margin-left:-4px;flex-shrink:0;align-self:center">⠿</span>`;
+      dattr += ` data-ds="${plan.ds}" data-pkey="${escHtml(b.pkey)}" data-len="${len}"`;
+    }
     const faded = b.type === 'optional' ? 'opacity:.55;' : '';
     if (opts.compact) {
       const now = opts.nowMin != null && b.s != null && b.s <= opts.nowMin && b.e > opts.nowMin;
       const plainSub = sub.replace(/<[^>]+>/g, '');
-      return `<div class="plan-row" onclick="this.classList.toggle('open')" title="${escHtml(plainSub)}" style="display:flex;gap:8px;align-items:baseline;padding:3px 8px;margin:2px 0;border-radius:6px;background:${PLAN_COLORS[b.type] || '#F2F2F7'};${now ? 'box-shadow:inset 3px 0 0 var(--primary);' : ''}${faded}cursor:pointer">
-        <span style="font-size:11px;font-weight:700;color:#7A6656;min-width:72px;flex-shrink:0">${time}</span>
+      return `<div class="plan-row"${dattr} onclick="this.classList.toggle('open')" title="${escHtml(plainSub)}" style="display:flex;gap:8px;align-items:baseline;padding:3px 8px;margin:2px 0;border-radius:6px;background:${PLAN_COLORS[b.type] || '#F2F2F7'};${now ? 'box-shadow:inset 3px 0 0 var(--primary);' : ''}${faded}cursor:pointer">
+        ${handle}<span style="font-size:11px;font-weight:700;color:#7A6656;min-width:72px;flex-shrink:0">${time}</span>
         ${b.type === 'daylist' ? `<input type="checkbox" onclick="event.stopPropagation();tickDayItemFromPlan('${plan.ds}','${b.dayItem}')" title="Done" style="width:13px;height:13px;margin:0;flex-shrink:0;align-self:center;cursor:pointer">` : ''}
         ${b.type === 'osce' && plan.ds === new Date().toLocaleDateString('en-CA') ? `<input type="checkbox" onclick="event.stopPropagation();tickOsceFromPlan()" title="Done (ticks your OSCE revision habit)" style="width:13px;height:13px;margin:0;flex-shrink:0;align-self:center;cursor:pointer">` : ''}
         ${b.task ? `<input type="checkbox" onclick="event.stopPropagation();${b.task.revSwap ? `tickRevSwap('${plan.ds}','${b.task.id}')` : `toggleTask('${b.task.id}')`}" title="Done" style="width:13px;height:13px;margin:0;flex-shrink:0;align-self:center;cursor:pointer">` : ''}
-        <span style="font-size:12.5px;font-weight:600;flex-shrink:0;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title}</span>${swapBtn}
+        <span style="font-size:12.5px;font-weight:600;flex-shrink:0;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title}</span>${swapBtn}${moveBtn}
         ${sub ? `<span class="plan-sub" style="font-size:11px;color:#7A6656;flex:1;min-width:0">${sub.replace(/^suggested · /, '')}</span>` : ''}
       </div>`;
     }
     const dashed = ['training', 'revision', 'task', 'osce'].includes(b.type) ? 'border:1px dashed #C9BFAF;' : 'border:1px solid transparent;';
-    return `<div style="display:flex;gap:10px;align-items:flex-start;padding:6px 8px;margin:3px 0;border-radius:8px;background:${PLAN_COLORS[b.type] || '#F2F2F7'};${dashed}${faded}">
-      <span style="font-size:11px;font-weight:700;color:#7A6656;min-width:78px;flex-shrink:0;padding-top:1px">${time}</span>
-      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;${b.type === 'missed' ? 'text-decoration:line-through;color:#A6937F' : ''}">${title}${swapBtn}${missBtn}</div>${sub ? `<div style="font-size:11px;color:#7A6656;line-height:1.35">${sub}</div>` : ''}</div>
+    return `<div${dattr} style="display:flex;gap:10px;align-items:flex-start;padding:6px 8px;margin:3px 0;border-radius:8px;background:${PLAN_COLORS[b.type] || '#F2F2F7'};${dashed}${faded}">
+      ${handle}<span style="font-size:11px;font-weight:700;color:#7A6656;min-width:78px;flex-shrink:0;padding-top:1px">${time}</span>
+      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;${b.type === 'missed' ? 'text-decoration:line-through;color:#A6937F' : ''}">${title}${swapBtn}${missBtn}${moveBtn}</div>${sub ? `<div style="font-size:11px;color:#7A6656;line-height:1.35">${sub}</div>` : ''}</div>
     </div>`;
   }).join('');
   const warn = plan.shortBy > 0 ? `<div style="font-size:12px;color:#b45309;margin-top:4px">⚠ ~${_fmtHrs(plan.shortBy)} of revision doesn't fit today: ${escHtml(plan.queueLeft.map(q => q.set ? '30 questions' : q.text).slice(0, 4).join(', '))}${plan.queueLeft.length > 4 ? '…' : ''}</div>` : '';
@@ -7148,7 +7324,28 @@ function scheduleDayReport() {
   }, 4000);
 }
 function _getReviews() { try { return JSON.parse(localStorage.getItem('daily_reviews')) || {}; } catch { return {}; } }
-let _reviewOpen = false;
+let _reviewOpen = false, _reviewBusy = false, _reviewErr = '';
+// ↻ on the coach card: send a fresh day report now, then have /api/coach-review
+// write a new review from it (same rules as the scheduled coach).
+async function refreshCoachReview(ev) {
+  if (ev) ev.stopPropagation();
+  if (_reviewBusy) return;
+  _reviewBusy = true; _reviewErr = ''; renderCoachReview();
+  try {
+    const today = new Date().toLocaleDateString('en-CA');
+    if (typeof syncPush === 'function') await syncPush('day_reports', { [today]: buildDayReport(today) }, { merge: true });
+    const res = await fetch('/api/coach-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.data) throw new Error(out.error || `Coach review failed (${res.status})`);
+    localStorage.setItem('daily_reviews', JSON.stringify(out.data));
+    if (typeof setSyncTs === 'function') setSyncTs('daily_reviews', Date.now());
+    _reviewOpen = true;
+  } catch (e) { _reviewErr = e.message || 'Coach review failed'; }
+  _reviewBusy = false; renderCoachReview();
+}
+function _coachRefreshBtn() {
+  return `<button onclick="refreshCoachReview(event)" ${_reviewBusy ? 'disabled' : ''} title="Get a fresh review of today so far" style="flex-shrink:0;border:1px solid #DDD3F5;background:#F5F1FE;color:#6D4FD8;border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;font-weight:700;cursor:${_reviewBusy ? 'wait' : 'pointer'};white-space:nowrap">${_reviewBusy ? 'Thinking…' : '↻ Refresh'}</button>`;
+}
 function renderCoachReview() {
   const el = document.getElementById('home-coach'); if (!el) return;
   const all = _getReviews();
@@ -7156,7 +7353,12 @@ function renderCoachReview() {
   // Today's latest; before today's first check-in, last night's final review.
   let ds = today, list = all[today] || [];
   if (!list.length && (all[y] || []).length) { ds = y; list = all[y]; }
-  if (!list.length) { el.style.display = 'none'; return; }
+  const errHtml = _reviewErr ? `<div style="margin-top:8px;font-size:12px;color:#c53030">${escHtml(_reviewErr)}</div>` : '';
+  if (!list.length) {
+    el.style.display = 'block';
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:13px;color:#7A6656">🧑‍🏫 No coach review yet today.</div>${_coachRefreshBtn()}</div>${errHtml}`;
+    return;
+  }
   const r = list[list.length - 1];
   const col = r.score >= 8 ? '#2d7a47' : r.score >= 5 ? '#b45309' : '#c53030';
   const kind = { midday: 'Midday check-in', evening: 'Evening check-in', final: 'End-of-day review' }[r.kind] || 'Review';
@@ -7169,8 +7371,9 @@ function renderCoachReview() {
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:#A6937F">🧑‍🏫 ${kind}${ds === y ? ' · yesterday' : ''} · ${escHtml(r.at || '')}</div>
         <div style="font-size:14px;font-weight:700;color:#2B2118;line-height:1.3">${escHtml(r.headline || '')}</div>
       </div>
+      ${_coachRefreshBtn()}
       <span style="color:#A6937F;font-size:12px">${_reviewOpen ? '▲' : '▼'}</span>
-    </div>
+    </div>${errHtml}
     ${_reviewOpen ? `<div style="margin-top:10px;font-size:13px;line-height:1.5;color:#4A3B2E">${paras}</div>
       ${earlier.length ? `<details style="margin-top:4px"><summary style="font-size:11px;color:#A6937F;cursor:pointer">Earlier today (${earlier.length})</summary>${earlier.map(e => `<div style="margin-top:8px;font-size:12px;color:#7A6656"><strong>${escHtml(e.at || '')} · ${escHtml(e.headline || '')}</strong><br>${escHtml(e.text || '').replace(/\n/g, '<br>')}</div>`).join('')}</details>` : ''}` : ''}`;
 }
@@ -15791,6 +15994,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('ukmla_deepdive')) { safe(renderUkmlaPlan); safe(_refreshPlan); }
   if (updated.includes('run_km_edits')) safe(() => renderPlannedRuns());
   if (updated.includes('daily_reviews')) safe(renderCoachReview);
+  if (updated.includes('plan_pins')) safe(_refreshPlan);
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });

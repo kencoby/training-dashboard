@@ -1,0 +1,123 @@
+// POST /api/coach-review — writes a fresh coach review on demand (the Home
+// "↻ Refresh" button). Same job as the scheduled Claude coach: reads
+// day_reports (last 7 days) and daily_reviews (today + last 3 days), asks the
+// AI for one blunt review, appends it to today's list in daily_reviews.
+//
+// AI used, in order: Anthropic (if ANTHROPIC_API_KEY is set; ANTHROPIC_MODEL to
+// override the model), Cloudflare Workers AI (binding "AI"), Gemini
+// (GEMINI_API_KEY + USE_GEMINI=1).
+import { sbGet, sbSet } from './_supabase.js';
+
+const CORS = {
+  'Content-Type': 'application/json',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type'
+};
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: CORS });
+
+const EXAM = '2027-01-18';
+const PLAN_RESTART = '2026-12-03';
+const MIN_GAP_MIN = 3; // don't write two reviews within 3 minutes
+
+function londonNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'long', hourCycle: 'h23'
+  }).formatToParts(new Date()).map(p => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hm: `${parts.hour}:${parts.minute}`, h: +parts.hour, weekday: parts.weekday };
+}
+const addDays = (ds, n) => { const d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+
+const SYSTEM = `You are Phil's blunt, personal accountability coach. Write ONE review of his day so far. Work only from the data given — never invent numbers or events.
+
+WHO PHIL IS: final-year medical student (Swansea), on placements, HCA bank shifts at weekends. UKMLA AKT exam on 18 Jan 2027 — the top priority. Daily revision order: (1) individual conditions on Geeky Medics, (2) deep dive on harder flagged topics, (3) 30 Passmedicine questions on the day's specialty, (4) OSCE stations, (5) evening Anki. Sundays are rest/catch-up days. Shorter shifts (e.g. 07:00–15:00) are one-system revision days; 12-hour shifts are no-revision days. Training: running (5K time trial target ~19:00, sub-19 goal; easy runs, long run, speed sessions) plus gym (push/pull/legs, bench 1RM goal). Steps goal 20,000 (walking pad top-ups). Calorie/protein targets are in the report. Sleep goal 8h. He's trying to lose fat. The revision plan restarted on 3 Dec 2026 — nothing before that counts as missed revision.
+
+HOW TO WRITE: talk to him directly like a real coach who knows him — second person, plain sentences, no bullet lists, no headings, no emoji. Be specific with numbers ("5 of 17 cardio topics, no questions yet", "1,450 kcal and only 46 g protein against 185 g"). Credit genuine wins plainly; call out misses bluntly and say what it costs (use the days-to-exam figure given). Connect areas when relevant (poor sleep → stalled revision; low protein on a gym day). Use earlier reviews to follow up on what was asked ("At lunch I said X — did it happen?") without repeating their wording. If something wasn't logged (no food, nothing ticked), call it a tracking miss, not a guess. If the report's updatedAt is old, say revision status is unknown since then rather than zero. Steps that look implausibly low during a shift may just be an unsynced phone — say so. On a genuinely good day say well done and mean it; on a bad day don't soften it, but end with what to do next. Finish with 1–3 concrete, specific instructions (what, and by when). Don't moralise, don't give medical advice, don't mention finances.
+
+Reply with a single JSON object only, no markdown: {"score": <1-10 integer for the day so far, or the whole day for a final review>, "headline": "<max 70 chars, punchy, specific>", "text": "<the review; separate paragraphs with \\n\\n>"}`;
+
+function extractJson(text) {
+  const s = String(text || ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  return JSON.parse(a >= 0 && b > a ? s.slice(a, b + 1) : s);
+}
+
+async function ask(env, system, user) {
+  if (env.ANTHROPIC_API_KEY) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 1500, system, messages: [{ role: 'user', content: user }] })
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(`Anthropic: ${d.error?.message || res.status}`);
+    return { text: (d.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), via: 'claude' };
+  }
+  if (env.AI) {
+    const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 1500
+    });
+    const r = out.response;
+    return { text: r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r), via: 'workers-ai' };
+  }
+  if (env.GEMINI_API_KEY && env.USE_GEMINI === '1') {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-flash-latest'}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 4096, responseMimeType: 'application/json' } })
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(`Gemini: ${d.error?.message || res.status}`);
+    return { text: (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(''), via: 'gemini' };
+  }
+  throw new Error('No AI configured: add ANTHROPIC_API_KEY (or a Workers AI binding named "AI") in Cloudflare Pages');
+}
+
+export async function onRequest({ request, env }) {
+  if (request.method === 'OPTIONS') return json(200, {});
+  if (request.method !== 'POST') return json(405, { error: 'Method not allowed' });
+  if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return json(500, { error: 'Supabase not configured' });
+
+  const now = londonNow(), today = now.date;
+  const kind = now.h < 15 ? 'midday' : now.h < 20 ? 'evening' : 'final';
+  const words = kind === 'final' ? '250–400 words: a full end-of-day review of every area, a verdict on the day and the plan for tomorrow' : kind === 'evening' ? '120–200 words: what\'s done, what\'s behind, focused on the rest of tonight' : '120–200 words: what\'s done, what\'s behind, what must happen this afternoon/evening';
+
+  let reports, reviews;
+  try { [reports, reviews] = await Promise.all([sbGet(env, 'day_reports'), sbGet(env, 'daily_reviews')]); }
+  catch (e) { return json(502, { error: e.message }); }
+  reports = reports || {}; reviews = reviews || {};
+
+  const todays = reviews[today] || [];
+  const last = todays[todays.length - 1];
+  if (last && last.at) {
+    const [h, m] = last.at.split(':').map(Number), [nh, nm] = now.hm.split(':').map(Number);
+    if ((nh * 60 + nm) - (h * 60 + m) < MIN_GAP_MIN && (nh * 60 + nm) >= (h * 60 + m)) return json(429, { error: 'A review was written a moment ago — try again in a few minutes', entry: last });
+  }
+  if (!reports[today]) return json(409, { error: 'No report for today yet — open the dashboard for a few seconds so it can send one' });
+
+  const week = Object.fromEntries(Object.keys(reports).filter(d => d >= addDays(today, -6) && d <= today).sort().map(d => [d, reports[d]]));
+  const pastReviews = Object.fromEntries(Object.keys(reviews).filter(d => d >= addDays(today, -3) && d <= today).sort().map(d => [d, reviews[d]]));
+  const user = `NOW: ${now.weekday} ${today} ${now.hm} (Europe/London). Review kind: "${kind}" — ${words}.
+UKMLA AKT is ${daysBetween(today, EXAM)} days away. Plan restarted ${PLAN_RESTART}.
+
+DAY REPORTS (last 7 days, today last; updatedAt is UTC):
+${JSON.stringify(week)}
+
+EARLIER REVIEWS (today and the last 3 days — follow up on what you told him):
+${JSON.stringify(pastReviews)}`;
+
+  let out, via;
+  try {
+    const r = await ask(env, SYSTEM, user); via = r.via;
+    out = extractJson(r.text);
+  } catch (e) { return json(502, { error: e.message }); }
+  const score = Math.max(1, Math.min(10, Math.round(+out.score || 0))) || null;
+  if (!out.text || !out.headline) return json(502, { error: 'The AI reply was missing the review text' });
+  const entry = { at: now.hm, kind, score, headline: String(out.headline).slice(0, 90), text: String(out.text), manual: true, via };
+
+  const keepFrom = addDays(today, -13);
+  const merged = { ...reviews, [today]: [...todays, entry] };
+  const pruned = Object.fromEntries(Object.keys(merged).filter(d => d >= keepFrom).sort().map(d => [d, merged[d]]));
+  try { await sbSet(env, 'daily_reviews', pruned); } catch (e) { return json(502, { error: e.message }); }
+  return json(200, { ok: true, date: today, entry, data: pruned });
+}

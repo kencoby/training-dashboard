@@ -31,7 +31,14 @@ function mergeDaily(stored, incoming) {
   if (incoming.date < stored.date) return stored;
   return { date: stored.date, ticked: { ...(stored.ticked || {}), ...(incoming.ticked || {}) } };
 }
-const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily };
+// day_reports: { date: report } → dates sent replace those dates; the last 10 days kept
+// (the page only sends today, so without this the coach could never see trends).
+function mergeDayReports(stored, incoming) {
+  const out = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? { ...stored } : {};
+  for (const [d, r] of Object.entries(incoming || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && r) out[d] = r;
+  return Object.fromEntries(Object.keys(out).sort().slice(-10).map(d => [d, out[d]]));
+}
+const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily, day_reports: mergeDayReports };
 
 async function sbGetMany(env, keys) {
   const list = keys.map(k => `"${k.replace(/"/g, '')}"`).join(',');
