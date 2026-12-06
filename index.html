@@ -4246,10 +4246,14 @@ function getAutoHabitStateOnDate(dateStr) {
     const tt = getTopTaskForDate(dateStr);
     topDone = !!(tt && tt.done);
   }
-  // Revision: today's high-yield topics all ticked on the UKMLA card; a Passmed score logged for the day.
+  // Revision: today's high-yield topics all ticked on the UKMLA card; the day's
+  // Passmedicine question set ticked on the UKMLA card (no score needed).
   const topics = (typeof ukmlaTopicsDone === 'function') ? ukmlaTopicsDone(dateStr) : null;
   let passmedScored = false;
-  try { passmedScored = getUkmlaScores()[dateStr] != null; } catch {}
+  try {
+    const _qd = UKMLA_REVISION_PLAN.find(d => d.date === dateStr);
+    if (_qd) { const tk = getUkmlaProgress()[dateStr] || []; let i = 0; ukmlaGroups(_qd).forEach(g => g.items.forEach(() => { if (g.subject === UKMLA_Q_SUBJECT && tk[i]) passmedScored = true; i++; })); }
+  } catch {}
   return {
     'h-topics':   !!(topics && topics.total && topics.done >= topics.total),
     'h-passmed-50': passmedScored,
@@ -4333,8 +4337,7 @@ function renderHabits() {
       ? `<span style="font-size:11px;color:var(--text-faint);margin-left:5px">${Math.round(currentProteinG)} / ${getMacroTargets().protein}g</span>` : '';
     const _tp = h.id === 'h-topics' && typeof ukmlaTopicsDone === 'function' ? ukmlaTopicsDone(today) : null;
     const topicsNote = _tp && _tp.total ? `<span style="font-size:11px;color:var(--text-faint);margin-left:5px">${_tp.done} / ${_tp.total} on the UKMLA card</span>` : '';
-    const _ps = h.id === 'h-passmed-50' ? (() => { try { return getUkmlaScores()[today]; } catch { return null; } })() : null;
-    const passmedNote = h.id === 'h-passmed-50' ? `<span style="font-size:11px;color:var(--text-faint);margin-left:5px">${_ps != null ? `score ${_ps}% logged` : 'ticks when you log a score'}</span>` : '';
+    const passmedNote = ''; // Passmedicine scores no longer logged (Dec 2026)
     const _osceSt = h.id === 'h-osce-2' && typeof ukmlaOsceFor === 'function' ? ukmlaOsceFor(today) : null;
     const osceNote = _osceSt ? `<span style="font-size:11px;color:var(--text-faint);margin-left:5px">— ${escHtml(_osceSt.title)}</span>` : '';
     const topTaskNote = (h.id === 'h-top-priority' && currentTopTask)
@@ -6994,7 +6997,9 @@ const _ukBlockDay = (ds, blocks) => {
 const _ukSecondDay = (ds, blocks) => {
   const bySys = {};
   blocks.forEach(b => { (bySys[b.system] = bySys[b.system] || []).push(...b.items.filter(x => x[0] === '*').map(x => x.slice(1))); });
-  const groups = Object.entries(bySys).map(([sys, items]) => ({ subject: `${sys} — High Yield (second pass)`, items }));
+  // Second/third pass: high-yield conditions only, plus one mixed revision slot per
+  // system to catch the lower-yield ones (they were all covered on the first pass).
+  const groups = Object.entries(bySys).map(([sys, items]) => ({ subject: `${sys} — High Yield (second pass)`, items: [...items, `Mixed ${sys} revision`] }));
   groups.push({ subject: null, items: ['Mixed Passmedicine set + Anki reviews'] });
   return _ukDay(ds, 'Second pass: ' + Object.keys(bySys).join(', '), groups, blocks.map(b => 'p2:' + b.id));
 };
@@ -11558,7 +11563,7 @@ function renderDailyBriefing() {
     let recapHtml = `<div style="${labelStyle}">📊 Weekly review</div>`;
     recapHtml += `<div style="${rowStyle}">🏃 <span>Training: <strong>${doneN}/${planned}</strong> planned sessions done · ${runKm.toFixed(1)} km run</span></div>`;
     if (wr && wr.prev != null) recapHtml += `<div style="${rowStyle}">⚖️ <span>Weight: ${wr.now.toFixed(1)}kg 7-day avg, <strong style="color:${wr.color}">${wr.kgPerWk > 0 ? '+' : ''}${wr.kgPerWk.toFixed(2)}kg</strong> on last week</span></div>`;
-    if (uTotal) recapHtml += `<div style="${rowStyle}">📚 <span>UKMLA: <strong>${uDone}/${uTotal}</strong> items done${wkScores.length ? ` · avg Passmedicine <strong>${Math.round(wkScores.reduce((a, b) => a + b, 0) / wkScores.length)}%</strong>` : ''}</span></div>`;
+    if (uTotal) recapHtml += `<div style="${rowStyle}">📚 <span>UKMLA: <strong>${uDone}/${uTotal}</strong> items done</span></div>`;
     if (avgSleep) recapHtml += `<div style="${rowStyle}">😴 <span>Avg sleep: <strong>${avgSleep}h</strong></span></div>`;
     if (bestStreak >= 2) recapHtml += `<div style="${rowStyle}">🔥 <span>Best habit streak: <strong>${bestStreak} days</strong></span></div>`;
     if (habitPct != null) recapHtml += `<div style="${rowStyle}">✅ <span>Habits completed: <strong>${habitPct}%</strong></span></div>`;
