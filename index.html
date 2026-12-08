@@ -5311,7 +5311,8 @@ const PLAN_FIXED = ['shift', 'event', 'meal', 'routine', 'missed', 'wind'];
 // What a moved block can't sit on: calendar commitments, missed slots, and blocks
 // given an exact time. Dinner/breakfast and "evening"-type preferences move out of the way instead.
 const PLAN_HARD = ['shift', 'event', 'missed'];
-const _planIsHard = b => PLAN_HARD.includes(b.type) || !!b.pinned || !!(b.session && b.session.chosenTime === true);
+// A day-list item with a written time ("Shower at 18:00") counts as an exact time too, so it never gets pushed.
+const _planIsHard = b => PLAN_HARD.includes(b.type) || !!b.pinned || !!b.timed || !!(b.session && b.session.chosenTime === true);
 function _planPins() { try { return JSON.parse(localStorage.getItem('plan_pins')) || {}; } catch { return {}; } }
 function _planBlockLen(b) {
   if (b.s != null && b.e != null && b.e > b.s) return b.e - b.s;
@@ -5646,7 +5647,7 @@ function planDay(ds, opts = {}) {
         // A time you've written is kept as is, even over placement/a shift (e.g. lunch on placement).
         const clash = busyBlocks.find(b => !b.optional && b.s < pin + len && b.e > pin);
         free = free.flatMap(([a, b2]) => b2 <= pin || a >= pin + len ? [[a, b2]] : [[a, pin], [pin + len, b2]].filter(([x, y]) => y - x >= 5));
-        blocks.push({ s: pin, e: pin + len, title, type: 'daylist', dayItem: it.id, item: it, session: sess, during: clash ? clash.title : null });
+        blocks.push({ s: pin, e: pin + len, title, type: 'daylist', dayItem: it.id, item: it, session: sess, during: clash ? clash.title : null, timed: true });
         cursor = Math.max(cursor, pin + len);
         return;
       }
