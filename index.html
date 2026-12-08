@@ -2743,7 +2743,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins', 'plan_hidden',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -5373,6 +5373,52 @@ function setPlanPin(ds, key, min) {
   if (typeof syncPush === 'function') syncPush('plan_pins', all);
   _refreshPlan();
 }
+// ── Deleting blocks from a day's plan ───────────────────────────────────────
+// plan_hidden (synced, kept 14 days): { ds: [hideKey, …] }. A deleted block is
+// left out of that day's plan only: calendar events stay in Google Calendar,
+// tasks stay on your list, revision stays unticked. Day-list items are deleted
+// for real. Events, meals, training and tasks are left out before planning, so
+// their time is free for everything else.
+function _planHidden() { try { return JSON.parse(localStorage.getItem('plan_hidden')) || {}; } catch { return {}; } }
+function _planHiddenOn(ds) { return new Set(_planHidden()[ds] || []); }
+function _savePlanHidden(all) {
+  const cut = new Date(); cut.setDate(cut.getDate() - 14); const c = cut.toLocaleDateString('en-CA');
+  Object.keys(all).forEach(d => { if (d < c || !(all[d] || []).length) delete all[d]; });
+  localStorage.setItem('plan_hidden', JSON.stringify(all));
+  if (typeof syncPush === 'function') syncPush('plan_hidden', all);
+}
+function _planHideKey(b) {
+  switch (b.type) {
+    case 'shift': case 'event': case 'optional': return 'ev:' + b.title;
+    case 'meal': return 'meal:' + b.title;
+    case 'routine': return 'routine';
+    case 'wake': return 'mark:' + b.title;
+    case 'wind': return 'wind';
+    case 'walk': return 'walk';
+    case 'training': case 'training-unplaced': return b.session ? 'train:' + (b.session.swappedFrom || b.session.type) : null;
+    case 'task': case 'task-unplaced': return b.task ? 'task:' + b.task.id : null;
+    case 'revision': return b.title === '🧠 Evening Anki' ? 'anki' : (b.items && b.items[0] ? 'rev:' + b.items[0].text : null);
+    case 'osce': return 'osce:' + (b.osceFrom || '');
+    case 'daylist': return b.session ? 'train:' + (b.session.swappedFrom || b.session.type) : null;
+    default: return null;
+  }
+}
+const _phReg = {};
+let _phN = 0;
+function _planDelKey(ds, b) {
+  if (b.type === 'daylist' && b.dayItem) { const k = 'ph' + (_phN++); _phReg[k] = { ds, dayItem: b.dayItem, hide: _planHideKey(b), title: b.title }; return k; }
+  const hide = _planHideKey(b); if (!hide) return null;
+  const k = 'ph' + (_phN++); _phReg[k] = { ds, hide, title: b.title }; return k;
+}
+function planDelete(k) {
+  const info = _phReg[k]; if (!info) return;
+  closePlanMove();
+  if (info.hide) { const all = _planHidden(); all[info.ds] = [...new Set([...(all[info.ds] || []), info.hide])]; _savePlanHidden(all); }
+  if (info.dayItem) { _setDayList(info.ds, getDayList(info.ds).filter(i => i.id !== info.dayItem)); }
+  else _refreshPlan();
+  if (typeof planToast === 'function') planToast(`Deleted “${String(info.title).replace(/^\S+\s+/, '')}” from this day${/^ev:/.test(info.hide || '') ? ' (still in Google Calendar)' : ''}.`);
+}
+function planRestoreHidden(ds) { const all = _planHidden(); delete all[ds]; _savePlanHidden(all); _refreshPlan(); }
 function _isPinned(ds, key) {
   key = String(key).replace(/\\'/g, "'");
   if (key.startsWith('train:')) return typeof lfSessPref === 'function' && lfSessPref(ds, key.slice(6)) != null;
@@ -5512,7 +5558,12 @@ function planRowDown(ev, row) {
   if (onHandle || !touch) ev.preventDefault(); // stop text selection (mouse) / scrolling (handle)
 }
 function planDay(ds, opts = {}) {
-  const busyBlocks = getBusyBlocks(ds);
+  const _hid = _planHiddenOn(ds);
+  if (_hid.size) {
+    const keep = t => !_hid.has('task:' + t.id);
+    opts = { ...opts, tasks: (opts.tasks || []).filter(keep), fillTasks: opts.fillTasks ? opts.fillTasks.filter(keep) : opts.fillTasks };
+  }
+  const busyBlocks = getBusyBlocks(ds).filter(b => !_hid.has('ev:' + b.title));
   const dayList = (typeof getDayList === 'function') ? getDayList(ds) : [];
   const listHasRoutine = dayList.some(i => /\bshower\b|breakfast/i.test(i.text));
   const listHasDinner = dayList.some(i => /dinner/i.test(i.text));
@@ -5531,7 +5582,7 @@ function planDay(ds, opts = {}) {
   if (!wakeFixed && leave !== Infinity && leave - MORNING_ROUTINE - 10 < wake) wake = leave - MORNING_ROUTINE - 10;
   const routineS = leave !== Infinity && leave - MORNING_ROUTINE >= wake ? leave - MORNING_ROUTINE : wake;
   blocks.push({ s: wake, e: wake, title: '⏰ Wake up', type: 'wake' });
-  if (!listHasRoutine) { // listed shower/breakfast replaces the default morning block
+  if (!listHasRoutine && !_hid.has('routine')) { // listed shower/breakfast replaces the default morning block
     blocks.push({ s: routineS, e: routineS + MORNING_ROUTINE, title: '🥣 Breakfast · 🚿 Shower', type: 'routine' });
     hard.push([routineS, routineS + MORNING_ROUTINE]);
   }
@@ -5539,6 +5590,7 @@ function planDay(ds, opts = {}) {
   const meals = [];
   PLAN_MEALS.forEach(([s, e, t]) => {
     if (listHasDinner && /Dinner/.test(t)) return; // listed dinner replaces the default
+    if (_hid.has('meal:' + t)) return; // deleted from this day
     if (!hard.some(([a, b]) => a < e && b > s)) { meals.push([s, e, t]); return; }
     const gap = _freeIntervals(hard, wake).find(([a, b]) => a >= 17 * 60 + 30 && a <= 21 * 60 && b - a >= 45);
     if (gap) meals.push([gap[0], gap[0] + 45, t]);
@@ -5600,6 +5652,7 @@ function planDay(ds, opts = {}) {
   const _earlyTasks = [...(opts.tasks || []), ...(opts.fillTasks || [])].filter(t => { const ch = _taskChain(t); const n = ch && ch.chain.steps[ch.step + 1]; return n && n.after; });
   let sessions = [];
   try { sessions = getTodaysSessions(new Date(ds + 'T12:00:00')); } catch {}
+  sessions = sessions.filter(x => !_hid.has('train:' + x.session.type)); // deleted from this day
   // Done sessions drop out, so the rest of the day can move up.
   try {
     const man = getManual(ds);
@@ -5872,10 +5925,12 @@ function planDay(ds, opts = {}) {
   } catch {}
   // Your moves: blocks you've dragged or given a time keep it; what they now overlap slides later.
   try { _applyPlanPins(ds, blocks); } catch (e) { console.warn('plan pins', e); }
+  // Blocks deleted from this day (revision, OSCE, Anki, walk, wind-down, markers) drop out here.
+  if (_hid.size) for (let i = blocks.length - 1; i >= 0; i--) { const hk = blocks[i].type === 'daylist' ? null : _planHideKey(blocks[i]); if (hk && _hid.has(hk)) blocks.splice(i, 1); }
   const shortBy = queue.reduce((s, q) => s + q.min, 0);
   const freeLeft = free.reduce((s, [a, b]) => s + (b - a), 0);
   blocks.sort((a, b) => (a.s ?? 9999) - (b.s ?? 9999));
-  return { ds, blocks, shortBy, queueLeft: queue, free, freeLeft, hasCal: _liveCal.length > 0, listNote };
+  return { ds, blocks, shortBy, queueLeft: queue, free, freeLeft, hasCal: _liveCal.length > 0, listNote, hiddenCount: _hid.size };
 }
 const PLAN_COLORS = { walk: '#EAF7F0', done: '#FFFFFF', 'task-next': '#F2F7FB', 'task-unplaced': '#F7F3EE', wake: '#FFFFFF', routine: '#F7F3EE', shift: '#fee2e2', event: '#F2F2F7', optional: '#FAFAFA', meal: '#FFF7E6', training: '#E5F5EA', 'training-unplaced': '#FFF7E6', revision: '#EEE8FF', task: '#E0F2FE', osce: '#E8F4F8', daylist: '#FBEFE3', missed: '#F7F4F1', wind: '#EEF0FB' };
 function planBlocksHtml(plan, opts = {}) {
@@ -5933,6 +5988,10 @@ function planBlocksHtml(plan, opts = {}) {
       handle = `<span class="plan-handle" onclick="event.stopPropagation()" title="Drag to move" style="cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:#B9AC9C;font-size:14px;line-height:1;padding:0 3px;margin-left:-4px;flex-shrink:0;align-self:center">⠿</span>`;
       dattr += ` data-ds="${plan.ds}" data-pkey="${escHtml(b.pkey)}" data-len="${len}" onpointerdown="planRowDown(event,this)"`;
     }
+    if (plan.ds && plan.ds >= _todayS && !['missed', 'task-next', 'done'].includes(b.type)) {
+      const dk = _planDelKey(plan.ds, b);
+      if (dk) moveBtn += ` <button onclick="event.stopPropagation();planDelete('${dk}')" title="${b.type === 'daylist' && !b.session ? 'Delete from your list' : ['shift', 'event', 'optional'].includes(b.type) ? 'Delete from this day’s plan (stays in Google Calendar)' : b.task ? 'Take off this day (stays on your task list)' : 'Delete from this day’s plan'}" style="border:1px solid #E5DACB;background:#fff;border-radius:6px;font-size:11px;line-height:1;padding:2px 6px;cursor:pointer;vertical-align:1px;color:#B4462E">✕</button>`;
+    }
     const faded = b.type === 'optional' ? 'opacity:.55;' : '';
     if (opts.compact) {
       const now = opts.nowMin != null && b.s != null && b.s <= opts.nowMin && b.e > opts.nowMin;
@@ -5954,7 +6013,8 @@ function planBlocksHtml(plan, opts = {}) {
   }).join('');
   const warn = plan.shortBy > 0 ? `<div style="font-size:12px;color:#b45309;margin-top:4px">⚠ ~${_fmtHrs(plan.shortBy)} of revision doesn't fit today: ${escHtml(plan.queueLeft.map(q => q.set ? '30 questions' : q.text).slice(0, 4).join(', '))}${plan.queueLeft.length > 4 ? '…' : ''}</div>` : '';
   const listWarn = plan.listNote ? `<div style="font-size:12px;color:#b45309;margin-top:4px">⏰ ${escHtml(plan.listNote.text)}${plan.listNote.wake ? ` <button onclick="setWakeTime('${plan.ds}','${plan.listNote.wake}');_refreshPlan()" style="border:1px solid #E5C99A;background:#FFF7E6;color:#8A5A0B;border-radius:6px;font-size:11px;padding:2px 6px;cursor:pointer">Wake at ${plan.listNote.wake} instead</button>` : ''}</div>` : '';
-  return rows + warn + listWarn;
+  const hidWarn = plan.hiddenCount && plan.ds ? `<div style="font-size:11.5px;color:#A6937F;margin-top:4px">${plan.hiddenCount} deleted from this day · <button onclick="planRestoreHidden('${plan.ds}')" style="border:none;background:none;color:#8B7CF6;font:inherit;font-size:11.5px;cursor:pointer;padding:0">↺ Restore</button></div>` : '';
+  return rows + warn + listWarn + hidWarn;
 }
 
 // ── Training / shift clash checker ──────────────────────────────────────────
@@ -16072,6 +16132,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('run_km_edits')) safe(() => renderPlannedRuns());
   if (updated.includes('daily_reviews')) safe(renderCoachReview);
   if (updated.includes('plan_pins')) safe(_refreshPlan);
+  if (updated.includes('plan_hidden')) safe(_refreshPlan);
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });
