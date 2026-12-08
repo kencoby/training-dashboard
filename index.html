@@ -2743,7 +2743,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins', 'plan_hidden',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins', 'plan_hidden', 'day_plans',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -5557,7 +5557,14 @@ function planRowDown(ev, row) {
   if (touch && !onHandle) timer = setTimeout(begin, 350); // long-press
   if (onHandle || !touch) ev.preventDefault(); // stop text selection (mouse) / scrolling (handle)
 }
+// The day plan: a draft from the planner until you edit it, then your own copy
+// (day_plans) that only changes when you change it or tap Re-plan.
 function planDay(ds, opts = {}) {
+  const saved = !opts.fresh && _dayPlans()[ds];
+  if (saved && Array.isArray(saved.items)) { try { return _savedPlanView(ds, saved, opts); } catch (e) { console.warn('saved plan', e); } }
+  return _autoPlanDay(ds, opts);
+}
+function _autoPlanDay(ds, opts = {}) {
   const _hid = _planHiddenOn(ds);
   if (_hid.size) {
     const keep = t => !_hid.has('task:' + t.id);
@@ -5932,8 +5939,260 @@ function planDay(ds, opts = {}) {
   blocks.sort((a, b) => (a.s ?? 9999) - (b.s ?? 9999));
   return { ds, blocks, shortBy, queueLeft: queue, free, freeLeft, hasCal: _liveCal.length > 0, listNote, hiddenCount: _hid.size };
 }
-const PLAN_COLORS = { walk: '#EAF7F0', done: '#FFFFFF', 'task-next': '#F2F7FB', 'task-unplaced': '#F7F3EE', wake: '#FFFFFF', routine: '#F7F3EE', shift: '#fee2e2', event: '#F2F2F7', optional: '#FAFAFA', meal: '#FFF7E6', training: '#E5F5EA', 'training-unplaced': '#FFF7E6', revision: '#EEE8FF', task: '#E0F2FE', osce: '#E8F4F8', daylist: '#FBEFE3', missed: '#F7F4F1', wind: '#EEF0FB' };
+// ── Your own day plan ───────────────────────────────────────────────────────
+// day_plans (synced, kept 14 days): { ds: { at, items: [{ id, s, e, title, type, note, done, link }] } }.
+// link ties an item back to what it stands for, so ticking it ticks that too:
+//   { kind:'task', id } · { kind:'daylist', id } · { kind:'rev', refs:[{date,idx}], texts } · { kind:'osce', from } · { kind:'train', type }
+// Calendar events are never copied: they always come live from the calendar.
+// The first edit to a draft saves the draft as it's shown, then applies the edit.
+const _EP_EVENT_TYPES = ['shift', 'event', 'optional'];
+function _dayPlans() { try { return JSON.parse(localStorage.getItem('day_plans')) || {}; } catch { return {}; } }
+function _saveDayPlans(all) {
+  const cut = new Date(); cut.setDate(cut.getDate() - 14); const c = cut.toLocaleDateString('en-CA');
+  Object.keys(all).forEach(d => { if (d < c) delete all[d]; });
+  localStorage.setItem('day_plans', JSON.stringify(all));
+  if (typeof syncPush === 'function') syncPush('day_plans', all);
+}
+function _epLink(b) {
+  if (b.task) return { kind: 'task', id: b.task.id };
+  if (b.type === 'daylist' && b.dayItem) return b.session ? { kind: 'daylist', id: b.dayItem, train: b.session.type } : { kind: 'daylist', id: b.dayItem };
+  if (b.type === 'revision') { const its = (b.items || []).filter(i => i.ref); return { kind: 'rev', refs: its.map(i => i.ref), texts: (b.items || []).map(i => i.text) }; }
+  if (b.type === 'osce') return { kind: 'osce', from: b.osceFrom || null };
+  if (b.type === 'training' && b.session) return { kind: 'train', type: b.session.type };
+  return null;
+}
+function _epNote(b) {
+  if (b.type === 'revision') return (b.items || []).filter(i => !(i.set && !i.catchup && !i.moved)).map(i => i.text.replace(/^Deep dive: /, '')).join(', ');
+  if (b.type === 'training' && b.session) return [b.session.swappedFrom ? `instead of ${b.session.swappedFrom}` : '', b.session.title || ''].filter(Boolean).join(' · ');
+  if (b.type === 'osce' && b.station) return `${b.station.type} · ${(b.station.focus || []).join(' · ')}`;
+  return b.note || '';
+}
+// Draft blocks → items you can edit (calendar events, missed and unplaced blocks left out).
+const _epTidy = t => String(t).replace(/\s+(?:at\s+|@\s*)\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?(?=\s|$|\))/i, '').trim();
+function _planToItems(plan) {
+  let n = 0;
+  return plan.blocks.filter(b => b.s != null && !_EP_EVENT_TYPES.includes(b.type) && !['missed', 'done', 'task-next'].includes(b.type))
+    .map(b => ({ id: 'i' + Date.now().toString(36) + (n++), s: b.s, e: b.e == null ? b.s : b.e, title: b.type === 'daylist' ? _epTidy(b.title) : b.title, type: b.type === 'task-unplaced' ? 'task' : b.type, note: _epNote(b), done: false, link: _epLink(b) }));
+}
+function _epItemDone(it) {
+  const l = it.link;
+  if (l && l.kind === 'task') { const t = getTasks().find(x => x.id === l.id); if (t) return !!t.done; }
+  if (l && l.kind === 'daylist') { const d = getDayList(it._ds || '').find(x => x.id === l.id); if (d) return !!d.done; }
+  if (l && l.kind === 'rev' && l.refs && l.refs.length) { try { const p = getUkmlaProgress(); return l.refs.every(r => (p[r.date] || [])[r.idx]); } catch {} }
+  return !!it.done;
+}
+function _savedPlanView(ds, saved, opts = {}) {
+  const hid = _planHiddenOn(ds);
+  const busy = getBusyBlocks(ds).filter(b => !hid.has('ev:' + b.title));
+  const blocks = busy.map(b => ({ ...b, type: b.kind === 'shift' ? 'shift' : b.optional ? 'optional' : 'event' }));
+  // Day-list changes made elsewhere: items you've added since come in; deleted ones go.
+  const list = getDayList(ds), listIds = new Set(list.map(i => i.id));
+  let items = saved.items.filter(it => !(it.link && it.link.kind === 'daylist' && !listIds.has(it.link.id)));
+  const linked = new Set(items.filter(it => it.link && it.link.kind === 'daylist').map(it => it.link.id));
+  const fresh = list.filter(it => !it.done && !linked.has(it.id));
+  if (fresh.length || items.length !== saved.items.length) {
+    let after = items.filter(i => i.e > i.s).reduce((m, i) => Math.max(m, i.e), getWakeTime(ds));
+    fresh.forEach(it => {
+      const len = it.dur || 15, pin = _dlPinned(it.text);
+      const s = pin != null ? pin : after; if (pin == null) after = s + len;
+      items.push({ id: 'i' + Date.now().toString(36) + it.id, s, e: s + len, title: `📝 ${_epTidy(it.text)}`, type: 'daylist', note: '', done: false, link: { kind: 'daylist', id: it.id } });
+    });
+    const all = _dayPlans(); all[ds] = { ...saved, items }; _saveDayPlans(all);
+  }
+  const tasks = getTasks();
+  items.forEach(it => {
+    const done = _epItemDone({ ...it, _ds: ds });
+    const b = { s: it.s, e: it.e, title: it.title, type: done ? 'done' : it.type, note: it.note, mine: it, wasType: it.type };
+    const l = it.link || {};
+    if (l.kind === 'task') b.task = tasks.find(t => t.id === l.id) || { id: l.id, text: it.title };
+    if (l.kind === 'daylist') { b.dayItem = l.id; b.item = { dur: it.e - it.s, text: it.title.replace(/^📝 /, '') }; if (l.train) b.session = { type: l.train }; }
+    if (l.kind === 'rev') b.items = (l.texts || []).map((t, i) => ({ text: t, ref: (l.refs || [])[i] }));
+    if (l.kind === 'osce') b.osceFrom = l.from;
+    if (l.kind === 'train') b.session = { type: l.type, tag: /run/i.test(l.type) ? 'run' : 'gym' };
+    blocks.push(b);
+  });
+  const wake = getWakeTime(ds);
+  const busyIv = blocks.filter(b => b.s != null && b.e > b.s && b.type !== 'done' && b.type !== 'optional').map(b => [b.s, b.e]);
+  let free = _freeIntervals(busyIv, Math.min(wake, STUDY_DAY.start));
+  if (opts.notBefore) free = free.map(([a, b]) => [Math.max(a, opts.notBefore), b]).filter(([a, b]) => b - a >= 10);
+  blocks.sort((a, b) => (a.s ?? 9999) - (b.s ?? 9999));
+  return { ds, blocks, shortBy: 0, queueLeft: [], free, freeLeft: free.reduce((s, [a, b]) => s + (b - a), 0), hasCal: _liveCal.length > 0, listNote: null, saved: true, at: saved.at, hiddenCount: [...hid].filter(h => h.startsWith('ev:')).length };
+}
+// Registry for row buttons: k → { ds, id, snap } (snap = the draft's items, saved on first edit).
+const _epReg = {};
+let _epN = 0;
+function _epKey(o) { const k = 'ep' + (_epN++); _epReg[k] = o; if (_epN > 4000) { Object.keys(_epReg).slice(0, 2000).forEach(x => delete _epReg[x]); } return k; }
+// Make sure the day has its own plan (saving the draft that was on screen), then return it.
+function _epEnsure(o) {
+  const all = _dayPlans();
+  if (!all[o.ds] || !Array.isArray(all[o.ds].items)) {
+    all[o.ds] = { at: Date.now(), items: (o.snap || []).map(x => ({ ...x })) };
+    _saveDayPlans(all);
+  }
+  return all;
+}
+function _epCommit(all, ds, msg) { all[ds].items.sort((a, b) => a.s - b.s); all[ds].edited = Date.now(); _saveDayPlans(all); closePlanMove(); _refreshPlan(); if (msg && typeof planToast === 'function') planToast(msg); }
+function _epFind(all, o) { return all[o.ds].items.find(i => i.id === o.id); }
+function epTick(k) {
+  const o = _epReg[k]; if (!o) return;
+  const all = _epEnsure(o), it = _epFind(all, o); if (!it) return;
+  const l = it.link || {};
+  const wasDone = _epItemDone({ ...it, _ds: o.ds });
+  it.done = !wasDone;
+  _saveDayPlans(all);
+  if (l.kind === 'task') { const t = getTasks().find(x => x.id === l.id); if (t && !!t.done === wasDone) { toggleTask(l.id); return; } }
+  if (l.kind === 'daylist') { const d = getDayList(o.ds).find(x => x.id === l.id); if (d && !!d.done === wasDone) { toggleDayListItem(o.ds, l.id); return; } }
+  if (l.kind === 'rev' && l.refs && l.refs.length) {
+    try { const p = getUkmlaProgress(); l.refs.forEach(r => { if (!!(p[r.date] || [])[r.idx] === wasDone) toggleUkmlaItem(r.date, r.idx); }); } catch (e) { console.warn(e); }
+    return;
+  }
+  if (l.kind === 'osce' && !wasDone && o.ds === new Date().toLocaleDateString('en-CA')) { try { tickOsceFromPlan(); return; } catch {} }
+  _refreshPlan();
+}
+function epDelete(k) {
+  const o = _epReg[k]; if (!o) return;
+  if (o.event) { const all = _planHidden(); all[o.ds] = [...new Set([...(all[o.ds] || []), 'ev:' + o.event])]; _savePlanHidden(all); _refreshPlan(); planToast(`Took “${o.event}” off this day's plan (it's still in Google Calendar).`); return; }
+  const all = _epEnsure(o), it = _epFind(all, o); if (!it) return;
+  all[o.ds].items = all[o.ds].items.filter(i => i.id !== o.id);
+  if (it.link && it.link.kind === 'daylist') { const rest = getDayList(o.ds).filter(i => i.id !== it.link.id); const dl = _dayLists(); dl[o.ds] = rest; _saveDayLists(dl); }
+  _epCommit(all, o.ds, `Deleted “${it.title.replace(/^\S+\s+/, '')}”.`);
+}
+function epMove(k, dir) {
+  const o = _epReg[k]; if (!o) return;
+  const all = _epEnsure(o), it = _epFind(all, o); if (!it) return;
+  const movable = all[o.ds].items.filter(i => i.e > i.s && !_epItemDone({ ...i, _ds: o.ds })).sort((a, b) => a.s - b.s);
+  const i = movable.indexOf(it), j = i + dir;
+  if (i < 0 || j < 0 || j >= movable.length) return;
+  const other = movable[j], first = dir < 0 ? it : other, second = dir < 0 ? other : it;
+  const t0 = Math.min(it.s, other.s), l1 = first.e - first.s, l2 = second.e - second.s;
+  first.s = t0; first.e = t0 + l1; second.s = first.e; second.e = second.s + l2;
+  _epCommit(all, o.ds);
+}
+function epSetTime(k, s, len, ripple) {
+  const o = _epReg[k]; if (!o) return;
+  const all = _epEnsure(o), it = _epFind(all, o); if (!it) return;
+  s = Math.max(0, Math.min(24 * 60 - 5, Math.round(s / 5) * 5)); len = Math.max(0, Math.round(len));
+  const delta = s - it.s, oldS = it.s;
+  if (ripple && delta) all[o.ds].items.forEach(x => { if (x !== it && x.s >= oldS && !_epItemDone({ ...x, _ds: o.ds })) { x.s += delta; x.e += delta; } });
+  it.s = s; it.e = s + len;
+  _epCommit(all, o.ds);
+}
+function epOpenTime(ev, k) {
+  ev.stopPropagation(); closePlanMove();
+  const o = _epReg[k]; if (!o) return;
+  const it = (o.snap || (_dayPlans()[o.ds] || {}).items || []).find(i => i.id === o.id); if (!it) return;
+  const len = it.e - it.s;
+  const btn = 'border:1px solid #E5DACB;background:#fff;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer;color:#4A3B2E';
+  const pop = document.createElement('div');
+  pop.id = 'plan-move-pop';
+  pop.style.cssText = 'position:fixed;z-index:3000;background:#fff;border:1px solid #EADFD1;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:14px;width:min(320px,94vw);font-size:13px;color:#4A3B2E';
+  const rip = `document.getElementById('ep-rip').checked`;
+  const q = (d, label) => `<button onclick="epSetTime('${k}',${it.s + d},${len},${rip})" style="${btn}">${label}</button>`;
+  pop.innerHTML = `<div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">${escHtml(it.title.length > 44 ? it.title.slice(0, 42) + '…' : it.title)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${q(-30, '−30')}${q(-15, '−15')}${q(15, '+15')}${q(30, '+30')}${q(60, '+1 h')}</div>
+    <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;margin-bottom:10px">
+      <span>Start</span><input id="ep-start" type="time" step="300" value="${_hm(it.s)}" style="border:1px solid #E5DACB;border-radius:8px;padding:6px;font:inherit;font-size:14px">
+      ${len > 0 ? `<span>Length</span><span style="display:flex;align-items:center;gap:6px"><input id="ep-len" type="number" min="5" step="5" value="${len}" style="width:70px;border:1px solid #E5DACB;border-radius:8px;padding:6px;font:inherit;font-size:14px"> min</span>` : ''}
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:12.5px;cursor:pointer"><input id="ep-rip" type="checkbox"> Move everything after it by the same amount</label>
+    <div style="display:flex;gap:6px;justify-content:flex-end"><button onclick="closePlanMove()" style="${btn}">Cancel</button><button onclick="(()=>{const v=document.getElementById('ep-start').value;if(!v)return;const [h,m]=v.split(':').map(Number);const l=document.getElementById('ep-len');epSetTime('${k}',h*60+m,l?+l.value:0,${rip})})()" style="${btn};background:#2B2118;color:#fff;border-color:#2B2118;font-weight:700">Save</button></div>`;
+  document.body.appendChild(pop);
+  const r = ev.target.getBoundingClientRect();
+  pop.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+  setTimeout(() => document.addEventListener('click', function h(e) { if (!pop.contains(e.target)) { closePlanMove(); document.removeEventListener('click', h); } }), 0);
+}
+// "Call mum 18:15", "stretch 20 min", "gym at 5pm for 1h"
+function epAdd(k, inputId) {
+  const o = _epReg[k]; const inp = document.getElementById(inputId); if (!o || !inp) return;
+  const text = inp.value.trim(); if (!text) return;
+  const all = _epEnsure(o), items = all[o.ds].items;
+  const dm = text.match(/(?:^|\s)(?:for\s+)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|mins?|minutes?)\b/i);
+  const len = dm ? Math.round(+dm[1] * (/^h/i.test(dm[2]) ? 60 : 1)) : dayListGuess(text, o.ds);
+  let clean = dm ? text.replace(dm[0], ' ') : text;
+  const pin = _dlPinned(clean);
+  if (pin != null) clean = clean.replace(/(?:^|\s)(?:at\s+|@\s*)?\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?(?=\s|$)/i, ' ');
+  clean = clean.replace(/\s+/g, ' ').trim() || text;
+  const today = new Date().toLocaleDateString('en-CA'), nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  let s = pin;
+  if (s == null) {
+    // Next free slot that fits: after now (today) or from wake-up.
+    const from = o.ds === today ? Math.ceil(nowM / 5) * 5 : getWakeTime(o.ds);
+    const busy = [...items.filter(i => i.e > i.s && !_epItemDone({ ...i, _ds: o.ds })).map(i => [i.s, i.e]), ...getBusyBlocks(o.ds).filter(b => !b.optional).map(b => [b.s, b.e])];
+    s = from; let moved = true;
+    while (moved) { moved = false; for (const [a, b] of busy) if (a < s + len && b > s) { s = b; moved = true; } }
+  }
+  items.push({ id: 'i' + Date.now().toString(36), s, e: s + len, title: clean.charAt(0).toUpperCase() + clean.slice(1), type: 'mine', note: '', done: false, link: null });
+  inp.value = '';
+  _epCommit(all, o.ds, `Added at ${_hm(s)}.`);
+  setTimeout(() => { const i2 = document.getElementById(inputId); if (i2) i2.focus(); }, 50);
+}
+function epReplan(ds) {
+  const today = new Date().toLocaleDateString('en-CA'), nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  const isToday = ds === today, from = isToday ? Math.ceil(nowM / 5) * 5 : 0;
+  const all = _dayPlans(), cur = all[ds];
+  delete all[ds]; localStorage.setItem('day_plans', JSON.stringify(all)); // plan from scratch
+  const auto = _autoPlanDay(ds, { tasks: isToday ? planTasksForToday(ds) : planTasksForDay(ds), notBefore: from });
+  const fresh = _planToItems(auto).filter(i => !isToday || i.e > from || i.s === i.e && i.s >= from);
+  const kept = isToday && cur ? cur.items.filter(i => i.e <= from || _epItemDone({ ...i, _ds: ds })) : [];
+  const keptLinks = new Set(kept.map(i => JSON.stringify(i.link)).filter(x => x !== 'null'));
+  all[ds] = { at: Date.now(), items: [...kept, ...fresh.filter(i => !i.link || !keptLinks.has(JSON.stringify(i.link)))] };
+  _epCommit(all, ds, isToday ? 'Re-planned the rest of today.' : 'Re-planned the day.');
+}
+function epBackToDraft(ds) { const all = _dayPlans(); delete all[ds]; _saveDayPlans(all); _refreshPlan(); planToast('Back to the automatic draft.'); }
+function _editPlanHtml(plan, opts = {}) {
+  const ds = plan.ds, today = new Date().toLocaleDateString('en-CA'), isToday = ds === today;
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  // Draft: give each block an item id now, so an edit saves exactly what you see.
+  let snap = null;
+  if (!plan.saved) {
+    snap = _planToItems(plan);
+    let n = 0;
+    plan.blocks.forEach(b => { if (b.s != null && !_EP_EVENT_TYPES.includes(b.type) && !['missed', 'done', 'task-next'].includes(b.type)) b._eid = snap[n++].id; });
+  }
+  const occ = plan.blocks.filter(b => b.s != null && b.e > b.s && b.type !== 'done' && b.type !== 'optional');
+  const small = 'border:1px solid #E5DACB;background:#fff;border-radius:7px;font-size:12px;line-height:1;min-width:26px;height:26px;padding:0 5px;cursor:pointer;color:#7A6656;flex-shrink:0';
+  const rows = plan.blocks.map(b => {
+    if (b.s == null) return '';
+    const isEv = _EP_EVENT_TYPES.includes(b.type), isDone = b.type === 'done';
+    const id = isEv ? null : (b.mine ? b.mine.id : b._eid);
+    if (!isEv && !id) return '';
+    const k = isEv ? _epKey({ ds, event: b.title }) : _epKey({ ds, id, snap });
+    const marker = b.e === b.s;
+    const time = marker ? _hm(b.s) : `${_hm(b.s)}–${_hm(b.e)}`;
+    const type = isDone ? (b.wasType || 'done') : b.type;
+    const clash = !isEv && !isDone && !marker ? occ.find(x => x !== b && x.s < b.e && x.e > b.s && (!['wake', 'wind'].includes(x.type))) : null;
+    const sub = [b.note ? escHtml(b.note) : '', clash ? `<span style="color:#B4462E">⚠ overlaps ${escHtml(String(clash.title).replace(/^\S+\s+/, '').slice(0, 30))}</span>` : ''].filter(Boolean).join(' · ');
+    const now = isToday && b.s <= nowM && b.e > nowM;
+    const passed = isToday && b.e <= nowM && !marker;
+    const tick = (!isEv && !marker) ? `<input type="checkbox" ${isDone ? 'checked' : ''} onclick="event.stopPropagation();epTick('${k}')" title="Done" style="width:17px;height:17px;margin:0;flex-shrink:0;cursor:pointer;accent-color:#2B2118">` : `<span style="width:17px;flex-shrink:0;text-align:center;font-size:11px;color:#B9AC9C">${isEv ? '🔒' : ''}</span>`;
+    const timeEl = isEv ? `<span style="font-size:12px;font-weight:700;color:#7A6656;min-width:80px;flex-shrink:0">${time}</span>`
+      : `<button onclick="epOpenTime(event,'${k}')" title="Change the time" style="border:none;background:rgba(255,255,255,.6);border-radius:6px;font:inherit;font-size:12px;font-weight:700;color:#4A3B2E;min-width:80px;padding:4px 5px;text-align:left;cursor:pointer;flex-shrink:0;text-decoration:underline dotted #C9BFAF">${time}</button>`;
+    const ctrls = (isEv ? '' : marker || isDone ? '' : `<button onclick="event.stopPropagation();epMove('${k}',-1)" title="Earlier: swap with the one before" style="${small}">↑</button><button onclick="event.stopPropagation();epMove('${k}',1)" title="Later: swap with the one after" style="${small}">↓</button>`)
+      + `<button onclick="event.stopPropagation();epDelete('${k}')" title="${isEv ? 'Take off this day’s plan (stays in Google Calendar)' : 'Delete'}" style="${small};color:#B4462E">✕</button>`;
+    return `<div class="ep-row" style="display:flex;gap:8px;align-items:center;padding:5px 8px;margin:3px 0;border-radius:9px;background:${PLAN_COLORS[type] || '#FBEFE3'};${now ? 'box-shadow:inset 3px 0 0 var(--primary);' : ''}${isDone || passed ? 'opacity:.55;' : ''}${b.type === 'optional' ? 'opacity:.55;' : ''}">
+      ${tick}${timeEl}
+      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;line-height:1.3;overflow-wrap:anywhere;${isDone ? 'text-decoration:line-through;' : ''}">${escHtml(type === 'daylist' ? _epTidy(b.title) : b.title)}</div>${sub ? `<div style="font-size:11px;color:#7A6656;line-height:1.35;overflow:hidden;text-overflow:ellipsis;${opts.compact ? 'white-space:nowrap;' : ''}">${sub}</div>` : ''}</div>
+      <div style="display:flex;gap:4px;flex-shrink:0">${ctrls}</div>
+    </div>`;
+  }).join('');
+  const unplaced = plan.saved ? [] : plan.blocks.filter(b => b.s == null && !['done', 'missed'].includes(b.type));
+  const addK = _epKey({ ds, snap }), inputId = 'ep-add-' + ds + '-' + (_epN);
+  const bar = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px;font-size:11.5px;color:#A6937F">
+      <span>${plan.saved ? '✏️ Your plan · only changes when you change it' : '📝 Draft · edit anything and it becomes yours'}</span>
+      <span style="flex:1"></span>
+      <button onclick="epReplan('${ds}')" title="${isToday ? 'Keep what’s done and what’s passed, plan the rest of today again' : 'Plan this day again from scratch'}" style="border:1px solid #E5DACB;background:#fff;border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;cursor:pointer;color:#4A3B2E">↻ Re-plan${isToday ? ' from now' : ''}</button>
+      ${plan.saved ? `<button onclick="epBackToDraft('${ds}')" title="Throw away your edits and go back to the automatic draft" style="border:none;background:none;font:inherit;font-size:11.5px;cursor:pointer;color:#8B7CF6;padding:0">Back to draft</button>` : ''}
+    </div>`;
+  const add = `<div style="display:flex;gap:6px;margin-top:6px"><input id="${inputId}" placeholder="Add… e.g. “Call mum 18:15” or “Stretch 20 min”" onkeydown="if(event.key==='Enter'){event.preventDefault();epAdd('${addK}','${inputId}')}" style="flex:1;min-width:0;border:1px solid #E5DACB;border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;background:#fff"><button onclick="epAdd('${addK}','${inputId}')" style="border:none;background:#2B2118;color:#fff;border-radius:9px;padding:0 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer">Add</button></div>`;
+  const unpl = unplaced.length ? `<div style="font-size:11.5px;color:#b45309;margin-top:4px">Didn't fit: ${escHtml(unplaced.map(b => String(b.title).replace(/^\S+\s+/, '')).join(', '))}</div>` : '';
+  const warn = !plan.saved && plan.shortBy > 0 ? `<div style="font-size:11.5px;color:#b45309;margin-top:4px">⚠ ~${_fmtHrs(plan.shortBy)} of revision doesn't fit.</div>` : '';
+  const hid = plan.hiddenCount ? `<div style="font-size:11.5px;color:#A6937F;margin-top:4px">${plan.hiddenCount} taken off this day · <button onclick="planRestoreHidden('${ds}')" style="border:none;background:none;color:#8B7CF6;font:inherit;font-size:11.5px;cursor:pointer;padding:0">↺ Restore</button></div>` : '';
+  return bar + rows + unpl + warn + hid + add;
+}
+const PLAN_COLORS = { mine: '#F4EFFA', walk: '#EAF7F0', done: '#FFFFFF', 'task-next': '#F2F7FB', 'task-unplaced': '#F7F3EE', wake: '#FFFFFF', routine: '#F7F3EE', shift: '#fee2e2', event: '#F2F2F7', optional: '#FAFAFA', meal: '#FFF7E6', training: '#E5F5EA', 'training-unplaced': '#FFF7E6', revision: '#EEE8FF', task: '#E0F2FE', osce: '#E8F4F8', daylist: '#FBEFE3', missed: '#F7F4F1', wind: '#EEF0FB' };
 function planBlocksHtml(plan, opts = {}) {
+  if (!opts.readOnly && plan.ds && plan.ds >= new Date().toLocaleDateString('en-CA')) return _editPlanHtml(plan, opts);
   const rows = plan.blocks.map(b => {
     const time = b.s == null ? 'no slot' : b.s === b.e ? _hm(b.s) : `${_hm(b.s)}–${_hm(b.e)}`;
     let title = escHtml(b.title);
@@ -16132,7 +16391,7 @@ function applySyncUpdates(updated) {
   if (updated.includes('run_km_edits')) safe(() => renderPlannedRuns());
   if (updated.includes('daily_reviews')) safe(renderCoachReview);
   if (updated.includes('plan_pins')) safe(_refreshPlan);
-  if (updated.includes('plan_hidden')) safe(_refreshPlan);
+  if (updated.includes('plan_hidden') || updated.includes('day_plans')) safe(_refreshPlan);
   if (['checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns'].some(k => updated.includes(k))) safe(() => { _refreshPlan(); renderWhoopSleep(); if (updated.includes('life_status')) { recomputeAllStreaks(); renderHabits(); } });
   if (updated.includes('hm_race') || updated.includes('hm_prediction_log')) safe(renderHmPredictor);
   if (updated.includes('ukmla_scores')) safe(() => { renderUkmlaScores(); renderUkmlaPlan(); });
