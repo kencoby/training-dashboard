@@ -262,6 +262,10 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 .fx-meta{font-size:13px;font-weight:500;color:var(--fx-muted)}
 .fx-empty{font-size:13px;color:var(--fx-muted);padding:6px 0 2px;line-height:1.45}
 .fx-note{font-size:11.5px;color:var(--fx-muted);margin-top:10px;line-height:1.4}
+.fx-why-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 22px;align-items:start}
+.fx-why{font-size:12.5px;line-height:1.45;color:var(--fx-text);border-left:2px solid var(--fx-line);padding-left:12px;align-self:center}
+.fx-why p{margin:0 0 7px}.fx-why p:last-child{margin:0}.fx-why b{font-weight:700}
+.fx-why .lab{font-size:10px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--fx-muted);display:block;margin-bottom:1px}
 .fx-split{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
 .fx-svg{display:block;width:100%;height:auto;overflow:visible}
 .fx-svg text{font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif}
@@ -17826,6 +17830,20 @@ function calcOttawa() {
     const info = tip ? `<button class="info-i" data-t="${tip}">ⓘ</button>` : '';
     return `<div class="fx-head">${ICON[icon] || ''}<span>${esc(title)}</span>${info}${goBtn}</div>`;
   }
+  // Explanation panel in the card's free space: what the number means, how it
+  // compares with before, and what to do about it. Moves everything below the
+  // card header into the left column.
+  function addWhy(el, w) {
+    if (!el || !w) return;
+    const headEl = el.querySelector('.fx-head');
+    const left = document.createElement('div'); left.className = 'fx-why-main';
+    [...el.childNodes].forEach(n => { if (n !== headEl) left.appendChild(n); });
+    const right = document.createElement('div'); right.className = 'fx-why';
+    right.innerHTML = [['What it means', w.means], ['Trend', w.trend], ['To improve', w.improve]]
+      .filter(([, t]) => t).map(([l, t]) => `<p><span class="lab">${l}</span>${t}</p>`).join('');
+    const grid = document.createElement('div'); grid.className = 'fx-why-grid';
+    grid.append(left, right); el.appendChild(grid);
+  }
   window.fxGo = function (sub) {
     if (typeof switchTab === 'function') switchTab('training');
     const b = document.querySelector(`#tab-training .sub-tab-btn[data-subtab="${sub}"]`);
@@ -17938,6 +17956,14 @@ function calcOttawa() {
           <div style="font-size:12px;font-weight:600;color:${diff >= 0 ? 'var(--fx-teal)' : 'var(--fx-orange)'}">${diff >= 0 ? '+' : '−'}${hm(Math.abs(diff))} this period</div></div>
       </div>${svg}
       <div class="fx-note" style="display:flex;gap:16px"><span><b style="color:var(--fx-text)">${last30.length}</b> workouts</span><span><b style="color:var(--fx-text)">${km.toFixed(0)} km</b> run + ride</span></div>`;
+    const pctD = prev[29] > 0 ? diff / prev[29] * 100 : null;
+    addWhy(el, {
+      means: `<b>${hm(cur[29])}</b> of training in the last 30 days: ${last30.length} workouts and ${km.toFixed(0)} km of running and cycling. The orange line is this period, grey is the 30 days before.`,
+      trend: pctD == null ? 'Nothing logged in the previous 30 days to compare with.' : `${diff >= 0 ? 'Up' : 'Down'} <b>${hm(Math.abs(diff))}</b> (${pctD >= 0 ? '+' : '−'}${Math.abs(Math.round(pctD))}%) on the previous 30 days.`,
+      improve: pctD != null && pctD < -15 ? 'You\'re training less than last month. If shifts or revision are squeezing sessions out, put them in the day plan at a fixed time rather than fitting them in "later".'
+        : pctD != null && pctD > 30 ? 'A big jump on last month. Keep an eye on sleep and recovery, and make sure easy days stay easy.'
+        : 'Steady. Consistency week to week builds more fitness than occasional big weeks, so keep it going.'
+    });
   }
 
   // ── Strain performance vs the recovery-based target band ────────────────
@@ -17976,6 +18002,17 @@ function calcOttawa() {
         ${scored.length ? `<div class="fx-meta" style="font-size:12px;margin-top:2px">${inBand} of ${scored.length} days in band</div>` : ''}</div>
         <div style="flex:1;max-width:220px">${svg}</div></div>
       ${avg == null ? '<div class="fx-note">The strain target comes from each morning\'s recovery score, which needs HRV and sleep from Apple Health. None in the last 30 days yet.</div>' : ''}`;
+    if (avg != null) {
+      const last7 = scored.slice(-7), in7 = last7.filter(d => d.strain >= d.band[0] && d.strain <= d.band[1]).length;
+      const over = scored.filter(d => d.strain > d.band[1]).length, under = scored.filter(d => d.strain < d.band[0]).length;
+      addWhy(el, {
+        means: `Each morning your recovery score sets a strain band for the day (higher recovery means push harder). Your strain landed in that band on <b>${inBand} of ${scored.length}</b> days; you went over on ${over} and under on ${under}.`,
+        trend: `Last 7 days: ${in7} of ${last7.length} in band. Average gap from the band: ${num}.`,
+        improve: avg > 0.1 ? 'You\'re overshooting. On low-recovery mornings swap a hard session for an easy one or rest, especially after a long shift or short sleep.'
+          : avg < -0.1 ? 'You\'re undershooting. On high-recovery days that\'s when your body can take a hard session, so do the speed work or the heavy lift then.'
+          : 'You\'re matching effort to recovery well. Keep using the morning recovery score to decide how hard to go.'
+      });
+    }
   }
 
   // ── Cardio load (Strava Relative Effort, 7-day rolling) ─────────────────
@@ -18006,6 +18043,16 @@ function calcOttawa() {
       <div class="fx-split"><div style="flex-shrink:0"><div class="fx-num">${Math.round(now)}</div><div class="fx-status" style="color:${st.c}">${st.t}</div>
         <div class="fx-meta" style="font-size:12px;margin-top:2px">3-wk avg ${Math.round(base)}/wk</div></div>
         <div style="flex:1;max-width:220px">${spark(line, { w: 190, h: 66, band: base ? [base * 0.8, base * 1.2] : null, min: 0, color: 'var(--fx-purple)' })}</div></div>`;
+    const wkAgo = line[22];
+    addWhy(el, {
+      means: `Your cardio load is the total Strava Relative Effort (heart-rate based) over the last 7 days: <b>${Math.round(now)}</b>, against ${Math.round(base)} a week on average over the 3 weeks before. The shaded band is ±20% of that average.`,
+      trend: `${st.t}: ${base ? `${Math.round(r * 100)}% of your usual week` : 'no recent baseline'}${wkAgo != null ? `, and ${now >= wkAgo ? 'up' : 'down'} from ${Math.round(wkAgo)} a week ago` : ''}.`,
+      improve: st.t === 'Detraining' ? 'You\'re doing less than usual. Fine for a planned easy week, but if it lasts more than 1–2 weeks fitness starts to slip, so add back a session or lengthen the easy runs.'
+        : st.t === 'Maintaining' ? 'Steady load holds fitness. To build, raise weekly load about 10–20% for 2–3 weeks, then take a lighter week.'
+        : st.t === 'Building' ? 'A productive increase. Hold around here for 2–3 weeks before the next step up, then take a lighter week.'
+        : st.t === 'Spiking' ? 'That\'s a sharp jump, and injury and illness risk rises when load climbs this fast. Keep the next few days easy and don\'t add more this week.'
+        : 'Log some cardio to start building a baseline.'
+    });
   }
 
   // ── Cardio focus (HR-zone split of cardio time) ─────────────────────────
@@ -18034,6 +18081,21 @@ function calcOttawa() {
     el.innerHTML = H + `<div class="fx-num-sm">${top[1]}</div><div class="fx-status" style="color:${top[2]}">${pct(top[0])}%</div>
       <div class="fx-bars">${cfg.map(c => `<div class="fx-bar" title="${c[1]} · ${pct(c[0])}% · ${hm(b[c[0]])}"><span style="width:${Math.max(pct(c[0]), 2)}%;background:${c[2]}"></span></div>`).join('')}</div>
       ${usedHR < tot * 0.5 ? '<div class="fx-note">Mostly estimated from session type, as most sessions have no HR.</div>' : ''}`;
+    // previous 30 days, same method, for the trend
+    const pStart = dayOffset(todayKey(), -59), pb = { low: 0, high: 0, ana: 0 };
+    acts().filter(a => isCardio(a) && actDate(a) >= pStart && actDate(a) < start).forEach(a => {
+      const m = (a.summary.moving_time || 0) / 60, hr = a.summary.avg_hr;
+      if (hr && zones) { const zi = zones.findIndex(z => hr < z.max); const z = zi < 0 ? 4 : zi; pb[z <= 1 ? 'low' : z === 2 ? 'high' : 'ana'] += m; }
+      else if (typeof intensity === 'function') { const k = intensity(a); pb[k === 'easy' ? 'low' : k === 'moderate' ? 'high' : 'ana'] += m; }
+    });
+    const pTot = pb.low + pb.high + pb.ana, pLow = pTot ? Math.round(pb.low / pTot * 100) : null;
+    addWhy(el, {
+      means: `Of your cardio time in the last 30 days, <b>${pct('low')}%</b> was low aerobic (zones 1–2, easy), ${pct('high')}% high aerobic (zone 3, steady/tempo) and ${pct('ana')}% anaerobic (zones 4–5, hard).`,
+      trend: pLow == null ? 'No cardio in the 30 days before to compare with.' : `Easy share ${pct('low') >= pLow ? 'up' : 'down'} from ${pLow}% in the previous 30 days.`,
+      improve: pct('low') < 70 ? 'Most endurance plans aim for roughly 80% easy. Too much of your running is in the middle, so slow your easy runs to a conversational pace and the hard sessions will be better for it.'
+        : pct('ana') + pct('high') < 8 ? 'Almost all easy, which is a good base. Make one or two sessions a week genuinely hard (intervals, tempo or a time trial) to keep improving speed.'
+        : 'A good balance. Keep easy runs truly easy so the hard sessions stay high quality.'
+    });
   }
 
   // ── Heart rate recovery (Apple Health cardio_recovery) ──────────────────
@@ -18053,6 +18115,13 @@ function calcOttawa() {
       <div class="fx-status" style="color:${rt[1]}">${rt[0]}</div>
       <div class="fx-hrr-spark" style="margin-top:8px">${spark(recent.slice(-20).map(p => p.value), { w: 150, h: 40, color: 'var(--fx-purple)' })}</div>
       <div class="fx-note" style="margin-top:4px">${fmtD(recent[recent.length - 1].date)} · ${recent.length} reading${recent.length === 1 ? '' : 's'} in 30 days</div>`;
+    const prevR = recent.slice(0, -1), avgPrev = prevR.length ? prevR.reduce((a, p) => a + p.value, 0) / prevR.length : null;
+    const older = s.filter(p => p.date < cutoff), avgOld = older.length ? older.reduce((a, p) => a + p.value, 0) / older.length : null;
+    addWhy(el, {
+      means: `Your heart rate fell <b>${Math.round(v)} bpm</b> in the first minute after your last workout ended (Apple Watch Cardio Recovery). The faster it drops, the fitter your heart. 12 bpm or less is the usual warning cut-off, and 30+ is excellent.`,
+      trend: avgPrev == null ? 'Only one reading so far this month.' : `${Math.abs(v - avgPrev) < 1 ? 'In line with' : v > avgPrev ? 'Above' : 'Below'} your 30-day average of ${Math.round(avgPrev)} bpm${avgOld != null ? `; the 30–90 days before averaged ${Math.round(avgOld)} bpm` : ''}. Single readings swing with how hard the workout was, so watch the trend.`,
+      improve: 'Easy aerobic volume (zone 2 running) improves it most over weeks, along with sleep and recovery. It reads lower when you\'re tired, dehydrated or full of caffeine. For a valid reading, end the workout on the watch straight after a hard effort and stand or walk slowly for a minute.'
+    });
   }
 
   // ── Strength: parse Hevy logs from Strava descriptions ──────────────────
@@ -18191,6 +18260,15 @@ function calcOttawa() {
                  <text x="${lx.toFixed(1)}" y="${(ly + 13).toFixed(1)}" text-anchor="${anchor}" font-size="11.5" fill="var(--fx-muted)">${k}</text>`;
     });
     const tip = MUSCLE_ORDER.map(([k]) => `${k}: ${Math.round(g[k] || 0)} sets`).join(' · ');
+    const ranked = MUSCLE_ORDER.map(([k]) => [k, share(k)]).sort((a, b) => b[1] - a[1]);
+    const low = ranked.filter(([k, v]) => ['Chest', 'Back', 'Legs', 'Shoulders'].includes(k) && v < 0.12).map(([k]) => k);
+    const _why = {
+      means: `Where your ${Math.round(total)} working sets went in the last 30 days (${nSess} sessions). Most is <b>${ranked[0][0]}</b> (${Math.round(ranked[0][1] * 100)}%), least is ${ranked[ranked.length - 1][0]} (${Math.round(ranked[ranked.length - 1][1] * 100)}%). That's about ${Math.round(total / 30 * 7)} sets a week overall.`,
+      trend: `Per week that's roughly ${MUSCLE_ORDER.filter(([k]) => ['Chest', 'Back', 'Legs', 'Shoulders'].includes(k)).map(([k]) => `${k.toLowerCase()} ${Math.round((g[k] || 0) / 30 * 7)}`).join(', ')} sets.`,
+      improve: low.length ? `${low.join(' and ')} ${low.length === 1 ? 'is' : 'are'} under 12% of your sets. Aim for about 10 hard sets a week per major group, so add 3–6 sets a week there.${low.includes('Legs') ? ' Running also trains your legs, but not for strength.' : ''}`
+        : 'A balanced spread across the major groups. To progress, keep adding a rep or a little weight to each lift over time.'
+    };
+    setTimeout(() => addWhy(el, _why), 0);
     el.innerHTML = H + `<div class="fx-muscle-wrap" title="${esc(tip)}"><svg class="fx-svg" viewBox="0 0 ${W} ${Ht}">${shapes}${labels}</svg></div>
       <div class="fx-note" style="text-align:center">${Math.round(total)} working sets across ${nSess} session${nSess === 1 ? '' : 's'}${unmatched ? ` · ${unmatched} set${unmatched === 1 ? '' : 's'} not matched to a group (${esc([...unk].slice(0, 3).join(', '))}${unk.size > 3 ? '…' : ''})` : ''}</div>`;
   }
@@ -18221,6 +18299,15 @@ function calcOttawa() {
         <div class="fx-prog-val"><div>${Math.round(last)} kg</div><div style="color:${d > 0.5 ? 'var(--fx-teal)' : d < -0.5 ? 'var(--fx-orange)' : 'var(--fx-muted)'}">${dTxt} kg</div></div>
       </div>`;
     }).join('') + '<div class="fx-note">Estimated 1RM, best set per session · last 8 weeks</div>';
+    const ch = list.map(x => ({ name: x.name, d: x.pts[x.pts.length - 1].v - x.pts[0].v }));
+    const up = ch.filter(c => c.d > 0.5), down = ch.filter(c => c.d < -0.5), flat = ch.filter(c => Math.abs(c.d) <= 0.5);
+    const best = up.sort((a, b) => b.d - a.d)[0];
+    addWhy(el, {
+      means: 'Your estimated one-rep max for your most frequent lifts, worked out from the best set (12 reps or fewer) in each session over the last 8 weeks. It tracks strength without needing to max out.',
+      trend: `${up.length} up, ${flat.length} flat, ${down.length} down.${best ? ` Biggest gain: <b>${esc(best.name)}</b> +${best.d.toFixed(1)} kg.` : ''}${down.length ? ` Dropping: ${down.map(c => esc(c.name)).join(', ')}.` : ''}`,
+      improve: down.length || flat.length ? 'For a lift that\'s stalled, add a rep each session until you hit the top of your rep range, then add 2.5 kg. If it\'s been flat for 3+ weeks, change the rep range or add a set. Strength also stalls in a big calorie deficit or with poor sleep, so watch both.'
+        : 'Everything is moving up. Keep the same approach: small, regular increases in reps or weight.'
+    });
   }
 
   // ── orchestration ────────────────────────────────────────────────────────
