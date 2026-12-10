@@ -7744,7 +7744,7 @@ function renderCoachReview() {
   }
   const r = list[list.length - 1];
   const col = r.score >= 8 ? '#2d7a47' : r.score >= 5 ? '#b45309' : '#c53030';
-  const kind = { midday: 'Midday check-in', evening: 'Evening check-in', final: 'End-of-day review' }[r.kind] || 'Review';
+  const kind = { morning: 'Morning check-in', midday: 'Midday check-in', evening: 'Evening check-in', final: 'End-of-day review' }[r.kind] || 'Review';
   const paras = String(r.text || '').split(/\n\s*\n/).map(p => `<p style="margin:0 0 8px">${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
   const earlier = list.slice(0, -1);
   el.style.display = 'block';

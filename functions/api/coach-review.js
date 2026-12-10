@@ -99,8 +99,11 @@ export async function onRequest({ request, env }) {
   if (!env.SUPABASE_URL || !env.SUPABASE_KEY) return json(500, { error: 'Supabase not configured' });
 
   const now = londonNow(), today = now.date;
-  const kind = now.h < 15 ? 'midday' : now.h < 20 ? 'evening' : 'final';
-  const words = kind === 'final' ? '250–400 words: a full end-of-day review of every area, a verdict on the day and the plan for tomorrow' : kind === 'evening' ? '120–200 words: what\'s done, what\'s behind, focused on the rest of tonight' : '120–200 words: what\'s done, what\'s behind, what must happen this afternoon/evening';
+  const kind = now.h < 11 ? 'morning' : now.h < 15 ? 'midday' : now.h < 20 ? 'evening' : 'final';
+  const words = kind === 'final' ? '250–400 words: a full end-of-day review of every area, a verdict on the day and the plan for tomorrow'
+    : kind === 'evening' ? '120–200 words: what\'s done, what\'s behind, focused on the rest of tonight'
+    : kind === 'midday' ? '120–200 words: what\'s done, what\'s behind, what must happen this afternoon/evening'
+    : '100–180 words: the day is only starting — a quick verdict on yesterday (from yesterday\'s report) and a realistic plan for today around the calendar. Do NOT criticise today for things not done yet: almost nothing is expected this early';
 
   let reports, reviews;
   try { [reports, reviews] = await Promise.all([sbGet(env, 'day_reports'), sbGet(env, 'daily_reviews')]); }
@@ -117,7 +120,21 @@ export async function onRequest({ request, env }) {
 
   const week = Object.fromEntries(Object.keys(reports).filter(d => d >= addDays(today, -6) && d <= today).sort().map(d => [d, reports[d]]));
   const pastReviews = Object.fromEntries(Object.keys(reviews).filter(d => d >= addDays(today, -3) && d <= today).sort().map(d => [d, reviews[d]]));
-  const user = `NOW: ${now.weekday} ${today} ${now.hm} (Europe/London). Review kind: "${kind}" — ${words}.
+  // Spell out where each of today's calendar events sits relative to NOW, so
+  // the model doesn't guess (it once claimed he was 6 h into a shift at 06:50).
+  const nowMin = now.h * 60 + +now.hm.slice(3);
+  const fmt = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+  const timeline = (reports[today].calendar || []).map(line => {
+    const t = /^(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(line);
+    if (!t) return `- ${line}`;
+    const s0 = +t[1] * 60 + +t[2], e0 = +t[3] * 60 + +t[4];
+    const st = nowMin < s0 ? `NOT STARTED — starts in ${fmt(s0 - nowMin)}` : nowMin < e0 ? `IN PROGRESS — ${fmt(nowMin - s0)} in, ${fmt(e0 - nowMin)} left` : 'FINISHED';
+    return `- ${line} → ${st}`;
+  }).join('\n') || '- nothing in the calendar';
+  const user = `NOW: ${now.weekday} ${today} ${now.hm} (Europe/London) — ${fmt(nowMin)} into the day. Review kind: "${kind}" — ${words}.
+TODAY'S CALENDAR RELATIVE TO NOW (trust this, don't work it out yourself):
+${timeline}
+TIMING RULES: only judge what could reasonably have been done by ${now.hm}. Every instruction's deadline must be later than ${now.hm} and must fit in a gap that isn't inside a calendar event above (e.g. no "revise by 14:00" during a 07:00–15:00 shift unless on a break). Food not logged yet before lunchtime is not a miss.
 UKMLA AKT is ${daysBetween(today, EXAM)} days away. Plan restarted ${PLAN_RESTART}.
 
 DAY REPORTS (last 7 days, today last; updatedAt is UTC):
