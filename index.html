@@ -7620,12 +7620,28 @@ function toggleUkmlaItem(date, idx) {
   progress[date] = arr;
   saveUkmlaProgress(progress);
   try { const day = UKMLA_REVISION_PLAN.find(d => d.date === date); if (day) osceSyncFromRevision(ukmlaFlatItems(day)[idx], arr[idx]); } catch {}
+  // Re-rendering rebuilds the "Still to revise" / completed accordions (which
+  // came back open, shoving the page around). Keep every accordion's open/closed
+  // state and keep the row you ticked where it was on screen.
+  const tgt = (typeof event !== 'undefined' && event && event.target && event.target.getBoundingClientRect) ? event.target : null;
+  const anchorTop = tgt ? tgt.getBoundingClientRect().top : null, y0 = window.scrollY;
+  const accState = {};
+  document.querySelectorAll('.accordion[id^="acc-ukmla-"]').forEach(a => { accState[a.id] = a.classList.contains('closed'); });
   if (typeof _refreshPlan === 'function') _refreshPlan();
   renderUkmlaDay(date);
   renderUkmlaSummary();
   renderUkmlaCatchup();
   renderUkmlaCompleted();
   if (typeof renderExamCountdown === 'function') renderExamCountdown();
+  Object.entries(accState).forEach(([id, closed]) => { const a = document.getElementById(id); if (a) a.classList.toggle('closed', closed); });
+  // find the same checkbox again (same onchange) and scroll so it sits where it was
+  let shift = null;
+  if (tgt && anchorTop != null) {
+    const sel = tgt.getAttribute && tgt.getAttribute('onchange');
+    const again = sel ? [...document.querySelectorAll('input[type=checkbox]')].find(c => c.getAttribute('onchange') === sel && c.offsetParent) : null;
+    if (again) shift = again.getBoundingClientRect().top - anchorTop;
+  }
+  if (shift != null) window.scrollBy(0, shift); else window.scrollTo(0, y0);
 }
 function ukmlaDayDoneCount(day, progress) {
   const arr = progress[day.date] || [];
