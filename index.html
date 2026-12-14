@@ -8724,6 +8724,26 @@ function _planSessionNote(type) {
   if (gym && /^Legs [AB]$/.test(t)) return gym;
   return null;
 }
+// Distance, pace and structure for the half-marathon build's session labels,
+// so the Planned runs panel and weekly km totals match the plan (km = whole
+// session including warm-up, recovery jogs and cool-down).
+const _PLAN_RUN_KM = {
+  'Threshold 4×1k': 8, 'Threshold 5×1k': 9, 'Threshold 3×2k': 10, 'Threshold 2×3k': 10, 'Threshold 2×4k': 12, 'Threshold 3×3k': 13,
+  'Tempo 5k': 9, 'Tempo 6k': 10, 'Tempo 8k': 12,
+  'Race pace 2×1.5k': 7, 'Race pace 3×1.5k': 9, 'Race pace 2×2k': 8, 'Race pace 2×2.5k': 9, 'Race pace 3×2k': 10, 'Race pace 2×3k': 10
+};
+function _planLabelRun(type) {
+  const t = String(type || '').trim();
+  let m;
+  if ((m = t.match(/^(Threshold \d+×[\d.]+k|Tempo [\d.]+k|Race pace \d+×[\d.]+k)(?: @(4:1[15]))?/))) {
+    const km = _PLAN_RUN_KM[m[1]];
+    if (km == null) return null;
+    return { km, quality: true, wu: 2, cd: 1.5, pace: m[2] || (/^Race/.test(m[1]) ? '4:15' : '4:11') };
+  }
+  if (/^HALF MARATHON/.test(t)) return { km: 21.1, quality: true, wu: 0, cd: 0, pace: '4:15' };
+  if ((m = t.match(/^(?:Easy|Long|Shakeout) ([\d.]+)k/))) return { km: +m[1], quality: false, wu: 0, cd: 0, pace: null };
+  return null;
+}
 function getCoachNote(type) {
   return SESSION_COACH_NOTES[type] || _planSessionNote(type) || null;
 }
@@ -8866,6 +8886,7 @@ function plannedRunKm(type, dateStr) {
     const e = Object.entries(_runEdits()).find(([k, v]) => k.startsWith((dateStr || '') + '|') && v.type === type);
     if (e) return (+e[1].wu || 0) + (+e[1].main || 0) + (+e[1].cd || 0);
   } catch {}
+  const pl = _planLabelRun(type); if (pl) return pl.km;
   const w = getRunStructure(type, dateStr);
   return w ? (w.km || (RUN_WORKOUT_KM[type] || {})[w.title] || null) : null;
 }
@@ -9400,18 +9421,19 @@ function _isRunSession(s) { return !!s && (s.tag === 'run' || /\bRun\b|Time Tria
 // Distance parts for one run: { wu, main, cd, total, src }
 function runKmParts(ds, slot, s, ignoreEdits) {
   const ed = ignoreEdits ? null : _runEdits()[ds + '|' + slot];
-  const quality = QUALITY_RUNS.includes(s.type);
+  const pl = _planLabelRun(s.type);
+  const quality = QUALITY_RUNS.includes(s.type) || !!(pl && pl.quality);
   if (ed) {
     const wu = +ed.wu || 0, main = +ed.main || 0, cd = +ed.cd || 0;
     return { wu, main, cd, total: wu + main + cd, src: 'edited', quality };
   }
-  let total = s.km != null ? +s.km : null;
+  let total = s.km != null ? +s.km : (pl ? pl.km : null);
   if (total == null) { try { total = (RUN_WORKOUT_KM[s.type] || {})[getRunStructure(s.type, ds)?.title] || null; } catch {} }
   if (!quality) {
     if (total == null) total = s.type === 'Long Run' ? 12 : 5;
-    return { wu: 0, main: total, cd: 0, total, src: s.km != null ? 'plan' : 'estimate', quality };
+    return { wu: 0, main: total, cd: 0, total, src: s.km != null || pl ? 'plan' : 'estimate', quality };
   }
-  let { wu, cd } = RUN_WU_CD_DEFAULT, main;
+  let { wu, cd } = pl ? { wu: pl.wu, cd: pl.cd } : RUN_WU_CD_DEFAULT, main;
   if (s.type === '5K Time Trial') { main = 5; if (total != null && total > 5) wu = cd = +((total - 5) / 2).toFixed(1); }
   else main = total != null ? Math.max(1, +(total - wu - cd).toFixed(1)) : 5;
   return { wu, main, cd, total: +(wu + main + cd).toFixed(1), src: total != null ? 'plan' : 'estimate', quality };
@@ -9494,12 +9516,13 @@ function renderPlannedRuns(rows) {
   const dropped = runs.filter(x => x.status === 'skipped' || x.status === 'missed');
   const rowsHtml = runs.map(x => {
     const key = x.ds + '|' + x.slot, p = x.parts, open = _runEditOpen === key;
-    const pace = x.s.pace ? (() => { const m = /^(\d+):(\d{2})$/.exec(x.s.pace); return m ? +m[1] * 60 + +m[2] : null; })() : null;
+    const _pl = _planLabelRun(x.s.type), paceStr = x.s.pace || (_pl && _pl.pace) || null;
+    const pace = paceStr ? (() => { const m = /^(\d+):(\d{2})$/.exec(paceStr); return m ? +m[1] * 60 + +m[2] : null; })() : null;
     const dur = easy ? (p.quality ? (p.wu + p.cd) * easy + (pace ? p.main * pace : p.main * easy * 0.8) : p.total * easy * (x.s.type === 'Long Run' ? 0.97 : 1)) : null;
     const disp = typeof sessionDisplay === 'function' ? sessionDisplay(x.s) : { emoji: x.s.emoji || '🏃', label: x.s.type };
     const actual = x.ds <= today ? _actualRunKm(x.ds) : 0;
     let wk = null; try { wk = x.s.type !== '5K Time Trial' ? (getRunStructure(x.s.type, x.ds) || {}).title : null; } catch {}
-    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${x.s.pace}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
+    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${paceStr}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
     const inp = (id, v, lbl) => `<label style="font-size:11px;color:#A6937F;display:flex;flex-direction:column;gap:2px">${lbl}<input id="rk-${id}-${x.ds}-${x.slot}" type="number" step="0.5" min="0" value="${v}" style="width:62px;border:1px solid #E5DACB;border-radius:6px;padding:3px 5px;font:inherit;font-size:13px"></label>`;
     const off = x.status === 'skipped' || x.status === 'missed';
     return `<div style="border-top:1px solid #F7ECDE;padding:7px 0;${x.done || off ? 'opacity:.6' : ''}">
