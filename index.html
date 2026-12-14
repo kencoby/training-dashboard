@@ -7288,7 +7288,10 @@ const UKMLA_BLOCKS = [
 // second pass of the high-yield conditions, then full mock days if time is
 // left, with the last full day as the weak-areas recap. Past days are frozen in
 // 'ukmla_plan_snapshot' so a new shift only moves days that haven't happened.
-const UKMLA_EXAM_DATE = '2027-01-18';
+const UKMLA_EXAM_DATE = '2027-02-02'; // AKT papers 2 and 3 Feb 2027
+const UKMLA_AKT_DAY2 = '2027-02-03';
+const UKMLA_OSCE_DATE = '2027-01-18'; // OSCE first: OSCE-weighted revision until then, AKT-only after
+const UKMLA_OSCE_MOCK = '2027-01-16', UKMLA_OSCE_EVE = '2027-01-17', UKMLA_AKT_EVE = '2027-02-01';
 const UKMLA_PLAN_START = '2026-12-03'; // restarted 2 Dec 2026 to begin Thu 3 Dec — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
@@ -7384,11 +7387,14 @@ function ukmlaBuildPlan() {
   // Sundays: rest, or catch up on anything missed that week. A Sunday shift
   // keeps its shift label (no revision either way).
   dates.forEach(ds => {
-    if (new Date(ds + 'T12:00:00').getDay() !== 0 || ds === UKMLA_PLAN_START || ds === '2027-01-17') return;
+    if (new Date(ds + 'T12:00:00').getDay() !== 0 || ds === UKMLA_PLAN_START || [UKMLA_OSCE_EVE, UKMLA_AKT_EVE].includes(ds)) return;
     if (['shift', 'off'].includes(kinds[ds].kind)) return;
     kinds[ds] = { kind: 'rest', why: kinds[ds].kind === 'short' ? `rest day (${kinds[ds].why})` : 'rest day' };
   });
-  kinds['2027-01-17'] = { kind: 'eve' };
+  kinds[UKMLA_OSCE_MOCK] = { kind: 'osceMock' };
+  kinds[UKMLA_OSCE_EVE] = { kind: 'osceEve' };
+  kinds[UKMLA_OSCE_DATE] = { kind: 'osceExam' };
+  kinds[UKMLA_AKT_EVE] = { kind: 'eve' };
   // frozen days keep what they were; note the blocks they used
   dates.forEach(ds => { if (frozen(ds)) (snap[ds].ids || []).forEach(id => used.add(id)); });
   const blocks1 = UKMLA_BLOCKS.filter(b => !used.has(b.id));
@@ -7403,23 +7409,23 @@ function ukmlaBuildPlan() {
   const recapDay = janFullOnly.length ? janFullOnly[janFullOnly.length - 1] : (fullDays.length ? fullDays[fullDays.length - 1] : null);
   const useDays = fullDays.filter(ds => ds !== recapDay);
   const assign = {};
-  let q1 = blocks1.slice(), q2 = blocks2.slice(), di = 0;
-  for (; di < useDays.length && q1.length; di++) { const ds = useDays[di]; assign[ds] = ['p1', q1.splice(0, isShort(ds) ? 1 : 2)]; }
-  // Second pass should finish before January: spread it over December's remaining
-  // revision days (short days half), at least 4 systems a full day.
-  const decLeft = useDays.slice(di).filter(ds => ds < '2027-01-01');
-  const weight = decLeft.reduce((a, ds) => a + (isShort(ds) ? 0.5 : 1), 0);
-  const perFull = Math.max(4, weight ? Math.ceil(q2.length / weight) : 4);
-  for (; di < useDays.length && q2.length; di++) { const ds = useDays[di]; assign[ds] = ['p2', q2.splice(0, isShort(ds) ? Math.ceil(perFull / 2) : perFull)]; }
-  // what's left (January): third pass on short days and every other full day, mocks on the rest
-  const janFree = useDays.slice(di);
-  const nThird = blocks3.length ? Math.max(janFree.filter(isShort).length, Math.ceil(janFree.length / 2)) : 0;
-  const p3 = split(blocks3, Math.max(1, nThird));
+  let q1 = blocks1.slice(), q2 = blocks2.slice();
+  // Phase 1 (to the OSCE): one system a day so OSCE stations get the bulk of
+  // the time; spare days become OSCE practice days.
+  const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_DATE);
+  pre.forEach(ds => { assign[ds] = q1.length ? ['p1', q1.splice(0, 1)] : ['osce']; });
+  // Phase 2 (OSCE → AKT): AKT only. Any first-pass blocks left go first (two a
+  // day), then the high-yield second pass over ~2/3 of the days, then third
+  // pass alternating with full mocks.
+  let pi = 0;
+  for (; pi < post.length && q1.length; pi++) assign[post[pi]] = ['p1', q1.splice(0, 2)];
+  const p2Days = Math.max(1, Math.ceil((post.length - pi) * 2 / 3));
+  const perFull = Math.max(4, Math.ceil(q2.length / p2Days));
+  for (; pi < post.length && q2.length; pi++) assign[post[pi]] = ['p2', q2.splice(0, perFull)];
+  const janFree = post.slice(pi);
+  const p3 = split(blocks3, Math.max(1, Math.ceil(janFree.length / 2)));
   let fullAlt = 0;
-  janFree.forEach(ds => {
-    if (isShort(ds)) { assign[ds] = p3.length ? ['p3', p3.shift()] : ['light']; return; }
-    assign[ds] = (fullAlt++ % 2 === 0 && p3.length) ? ['p3', p3.shift()] : ['mock'];
-  });
+  janFree.forEach(ds => { assign[ds] = (fullAlt++ % 2 === 0 && p3.length) ? ['p3', p3.shift()] : ['mock']; });
   dates.forEach(ds => {
     if (frozen(ds)) { out.push(snap[ds]); return; }
     const k = kinds[ds];
@@ -7427,10 +7433,14 @@ function ukmlaBuildPlan() {
     if (k.kind === 'shift') return out.push(_ukDay(ds, `${k.why} — no revision`, [{ subject: null, items: ['Anki reviews only if you have the energy'] }]));
     if (k.kind === 'rest') return out.push(_ukDay(ds, `Sunday — rest / catch-up${k.why && k.why !== 'rest day' ? ' (' + k.why.replace(/^rest day \(|\)$/g, '') + ')' : ''}`, [{ subject: null, items: ['Rest, or catch up on anything missed this week (see Catch-up above)', 'Anki reviews optional'] }]));
     if (k.kind === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
-    if (k.kind === 'eve') return out.push(_ukDay(ds, 'Exam eve — light recap', [{ subject: 'Recap', items: ['Skim your high-yield notes and flagged Anki cards', 'Early night: pack ID, check exam venue and time'] }]));
+    if (k.kind === 'osceMock') return out.push(_ukDay(ds, 'OSCE mock circuit', [{ subject: 'OSCE', items: ['Timed mock circuit: 10+ stations across systems (history, examination, communication, skills)', 'Re-run the stations you found weakest'] }]));
+    if (k.kind === 'osceEve') return out.push(_ukDay(ds, 'OSCE eve — light recap', [{ subject: 'OSCE', items: ['Run through examination routines once, out loud', 'Early night: pack ID, stethoscope, pen torch; check venue and time'] }]));
+    if (k.kind === 'osceExam') return out.push(_ukDay(ds, 'UKMLA OSCE — exam day', [{ subject: null, items: ['UKMLA OSCE'] }]));
+    if (k.kind === 'eve') return out.push(_ukDay(ds, 'AKT eve — light recap', [{ subject: 'Recap', items: ['Skim your high-yield notes and flagged Anki cards', 'Early night: pack ID, check exam venue and time'] }]));
     if (ds === recapDay) return out.push(_ukDay(ds, 'Weak areas recap', [{ subject: 'Recap', items: ['Re-do incorrect Passmedicine questions from the last 2 weeks', 'Review your lowest-scoring systems'] }, { subject: null, items: ['Mixed Passmedicine set + Anki reviews'] }]));
     const a = assign[ds];
     if (a && a[0] === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
+    if (a && a[0] === 'osce') return out.push(_ukDay(ds, 'OSCE practice day', [{ subject: 'OSCE', items: ['Timed OSCE circuit: 6–8 stations across systems, ideally with a partner', 'Re-run the weakest stations', '30 mixed Passmedicine questions + Anki reviews'] }]));
     if (!a || a[0] === 'mock') return out.push(_ukDay(ds, 'Full mock + review', [{ subject: 'Mock', items: ['Timed mock: 100 mixed questions (Passmedicine mock or MLA practice paper)', 'Review every wrong answer and add Anki cards'] }]));
     if (a[0] === 'p1') { const d1 = _ukBlockDay(ds, a[1]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
     const d = _ukSecondDay(ds, a[1]);
@@ -7438,7 +7448,8 @@ function ukmlaBuildPlan() {
     if (a[0] === 'p3') { d.label = d.label.replace('Second pass', 'Third pass'); d.groups.forEach(g => { if (g.subject) g.subject = g.subject.replace('(second pass)', '(third pass)'); }); d.ids = a[1].map(b => 'p3:' + b.id); }
     out.push(d);
   });
-  out.push(_ukDay(UKMLA_EXAM_DATE, 'UKMLA AKT — exam day', [{ subject: null, items: ['UKMLA AKT'] }]));
+  out.push(_ukDay(UKMLA_EXAM_DATE, 'UKMLA AKT — paper 1', [{ subject: null, items: ['UKMLA AKT paper 1'] }]));
+  out.push(_ukDay(UKMLA_AKT_DAY2, 'UKMLA AKT — paper 2', [{ subject: null, items: ['UKMLA AKT paper 2'] }]));
   // new revision block: the old plan's days are dropped entirely
   UKMLA_REVISION_PLAN.length = 0;
   UKMLA_REVISION_PLAN.push(...out);
@@ -7892,7 +7903,7 @@ const OSCE_FOR_SYSTEM = {
   'Ethics & law': ['gen:Communication and ethics'],
   'Prescribing, perioperative & palliative': ['surg', 'gen:Prescribing and documentation', 'gen:End of life']
 };
-const OSCE_PER_DAY = 3;
+const OSCE_PER_DAY = 8; // OSCE-weighted until the OSCE on 18 Jan 2027
 function _osceStationsFor(spec) {
   const [sys, grp] = spec.split(':');
   const list = OSCE_ITEMS.filter(i => i.sys === sys && i.g !== 'Conditions' && (!grp || i.g === grp) && !/^Any condition/.test(i.text));
@@ -7909,6 +7920,7 @@ function osceStationsByDay() {
   if (_osceByDay && key === _osceByDayKey) return _osceByDay;
   const daySpecs = {}, apps = {};
   plan.forEach(day => {
+    if (day.date >= UKMLA_OSCE_DATE) return; // AKT-only after the OSCE
     const specs = [];
     (day.ids || []).forEach(id => {
       const b = UKMLA_BLOCKS.find(x => x.id === String(id).replace(/^p\d:/, ''));
@@ -8115,7 +8127,7 @@ function ukmlaOsceFor(ds) {
   if (UKMLA_OSCE_STATIONS[ds]) return UKMLA_OSCE_STATIONS[ds]; // old plan days
   const st = (typeof osceStationsOn === 'function') ? osceStationsOn(ds) : [];
   if (!st.length) return null;
-  return { type: 'Practice stations', title: st.map(i => i.text.replace(/ \(.*\)$/, '')).join(' · '), focus: st.map(i => `${i.sysName} — ${i.g}: ${i.text}`), stations: st, mins: Math.min(60, Math.max(20, st.length * 10)) };
+  return { type: 'Practice stations', title: st.map(i => i.text.replace(/ \(.*\)$/, '')).join(' · '), focus: st.map(i => `${i.sysName} — ${i.g}: ${i.text}`), stations: st, mins: Math.min(160, Math.max(20, st.length * 20)) };
 }
 function _osceDoneOn(ds) {
   try {
@@ -8373,7 +8385,7 @@ function renderUkmlaSummary() {
     done += c.done; total += c.total;
   });
   const pct = total ? Math.round(done / total * 100) : 0;
-  const exam = new Date('2027-01-18T00:00:00'); const now = new Date(); now.setHours(0,0,0,0); // UKMLA AKT (same as REV_EXAM, which is declared later, so can't be used here at load)
+  const exam = new Date(UKMLA_EXAM_DATE + 'T00:00:00'); const now = new Date(); now.setHours(0,0,0,0); // UKMLA AKT (same as REV_EXAM, which is declared later, so can't be used here at load)
   const daysLeft = Math.max(0, Math.ceil((exam - now) / 86400000));
   el.innerHTML = `<div class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
     <div><div style="font-size:22px;font-weight:800;color:#2D7A47">${pct}%</div><div class="sub">${done} / ${total} sections done</div></div>
@@ -8396,7 +8408,7 @@ renderUkmlaCompleted();
 // 2026-09-26. REV_EXAM is the one piece still genuinely used, by the exam
 // countdown chip below.
 // 23 Nov is the UKMLA *mock* AKT; the full UKMLA + OSCE plan starts in December.
-const REV_EXAM = new Date('2027-01-18T00:00:00'); // UKMLA AKT
+const REV_EXAM = new Date('2027-02-02T00:00:00'); // UKMLA AKT (OSCE is 18 Jan 2027: UKMLA_OSCE_DATE)
 
 // ── Training Calendar ───────────────────────────────────────────────────────
 // Standard week (agreed Oct 2026): one speed/interval run (Mon) and one
@@ -17528,6 +17540,8 @@ function renderExamCountdown() {
   } else {
     const urgColor = daysLeft <= 7 ? '#dc2626' : daysLeft <= 14 ? '#d97706' : '#6366f1';
     countdownHtml = `<span style="background:${urgColor}18;color:${urgColor};border:1px solid ${urgColor}44;border-radius:99px;padding:5px 14px;font-size:13px;font-weight:700">📅 ${daysLeft} day${daysLeft===1?'':'s'} to the UKMLA AKT</span>`;
+    const osceLeft = Math.ceil((new Date(UKMLA_OSCE_DATE + 'T00:00:00') - now) / 86400000);
+    if (osceLeft > 0) countdownHtml = `<span style="background:#0e7a6a18;color:#0e7a6a;border:1px solid #0e7a6a44;border-radius:99px;padding:5px 14px;font-size:13px;font-weight:700">🩺 ${osceLeft} day${osceLeft===1?'':'s'} to the OSCE</span> ` + countdownHtml;
   }
 
   el.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
