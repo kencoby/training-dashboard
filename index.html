@@ -7413,7 +7413,16 @@ function ukmlaBuildPlan() {
   // Phase 1 (to the OSCE): one system a day so OSCE stations get the bulk of
   // the time; spare days become OSCE practice days.
   const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_DATE);
-  pre.forEach(ds => { assign[ds] = q1.length ? ['p1', q1.splice(0, 1)] : ['osce']; });
+  // Each day also recaps one earlier system (high-yield + mixed): the earliest
+  // one covered at least 3 days before, so recaps are spaced.
+  const coveredAt = {};
+  pre.forEach((ds, i) => {
+    const nb = q1.length ? q1.shift() : null;
+    if (nb) coveredAt[nb.id] = i;
+    const ri = q2.findIndex(b => used.has(b.id) || (coveredAt[b.id] != null && i - coveredAt[b.id] >= 3));
+    const rb = ri >= 0 ? q2.splice(ri, 1)[0] : null;
+    assign[ds] = nb ? ['p1r', nb, rb] : ['osce', rb];
+  });
   // Phase 2 (OSCE → AKT): AKT only. Any first-pass blocks left go first (two a
   // day), then the high-yield second pass over ~2/3 of the days, then third
   // pass alternating with full mocks.
@@ -7440,7 +7449,17 @@ function ukmlaBuildPlan() {
     if (ds === recapDay) return out.push(_ukDay(ds, 'Weak areas recap', [{ subject: 'Recap', items: ['Re-do incorrect Passmedicine questions from the last 2 weeks', 'Review your lowest-scoring systems'] }, { subject: null, items: ['Mixed Passmedicine set + Anki reviews'] }]));
     const a = assign[ds];
     if (a && a[0] === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
-    if (a && a[0] === 'osce') return out.push(_ukDay(ds, 'OSCE practice day', [{ subject: 'OSCE', items: ['Timed OSCE circuit: 6–8 stations across systems, ideally with a partner', 'Re-run the weakest stations', '30 mixed Passmedicine questions + Anki reviews'] }]));
+    const _recap = (d, rb) => {
+      if (!rb) return d;
+      const d2 = _ukSecondDay(ds, [rb]);
+      const tail = d.groups.filter(g => !g.subject), head = d.groups.filter(g => g.subject);
+      d2.groups.filter(g => g.subject).forEach(g => { g.subject = g.subject.replace('High Yield (second pass)', 'Recap (high yield)'); head.push(g); });
+      d.groups = head.concat(tail); d.ids = d.ids.concat(d2.ids);
+      d.label += ` + recap: ${rb.system}${rb.part ? ` (${rb.part})` : ''}`;
+      return d;
+    };
+    if (a && a[0] === 'p1r') { const d1 = _recap(_ukBlockDay(ds, [a[1]]), a[2]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
+    if (a && a[0] === 'osce') return out.push(_recap(_ukDay(ds, 'OSCE practice day', [{ subject: 'OSCE', items: ['Timed OSCE circuit: 6–8 stations across systems, ideally with a partner', 'Re-run the weakest stations'] }, { subject: null, items: ['30 mixed Passmedicine questions + Anki reviews'] }]), a[1]));
     if (!a || a[0] === 'mock') return out.push(_ukDay(ds, 'Full mock + review', [{ subject: 'Mock', items: ['Timed mock: 100 mixed questions (Passmedicine mock or MLA practice paper)', 'Review every wrong answer and add Anki cards'] }]));
     if (a[0] === 'p1') { const d1 = _ukBlockDay(ds, a[1]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
     const d = _ukSecondDay(ds, a[1]);
