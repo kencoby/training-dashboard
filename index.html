@@ -8674,8 +8674,58 @@ const SESSION_COACH_NOTES = {
   'Long Swim':    'Extended continuous swim — builds aerobic capacity and technique endurance.',
   'Easy Swim':    'Easy, technique-focused swim — low-impact active recovery.',
 };
+// Explanations for the half-marathon build's custom session labels (for example
+// "Threshold 4×1k @4:11" or "Legs A (light)"), which aren't keys in
+// SESSION_COACH_NOTES. Returns null for anything it doesn't recognise.
+function _planSessionNote(type) {
+  const t = String(type || '').trim();
+  let m;
+  if ((m = t.match(/^Threshold (\d+)×([\d.]+)k @4:11/))) {
+    const rec = parseFloat(m[2]) <= 2 ? '2 min' : '3 min';
+    return `Threshold: 2 km easy warm-up, then ${m[1]} × ${m[2]} km at 4:11/km (14.3 km/h) with ${rec} easy jog between reps, then 1.5 km easy cool-down. Comfortably hard and controlled (HR roughly 170-182). Don't go faster than 4:11.`;
+  }
+  if ((m = t.match(/^Tempo ([\d.]+)k @4:11/))) {
+    return `Tempo: 2 km easy warm-up, then ${m[1]} km continuous at 4:11/km (14.3 km/h), then 1.5 km easy cool-down. Steady and comfortably hard (HR roughly 170-182).`;
+  }
+  if ((m = t.match(/^Race pace (\d+)×([\d.]+)k @4:15/))) {
+    return `Race pace: 2 km easy warm-up, then ${m[1]} × ${m[2]} km at 4:15/km (goal half marathon pace, about 1:30:00) with 2 min easy jog between reps, then 1.5 km easy cool-down. It should feel controlled and repeatable; if you can't hold 4:15, stop the rep.`;
+  }
+  if (/^HALF MARATHON/.test(t)) {
+    return 'Race day: half marathon, 21.1 km. Target 4:15/km (about 1:30:00), goal range 1:30-1:32 (4:16-4:22/km). Start controlled for the first 2-3 km, settle onto pace, and only push in the last 3-4 km. Eat and drink as rehearsed in your long runs.';
+  }
+  if (/^Long 18k \(last 4k @4:15\)/.test(t)) return 'Long run, 18 km: the first 14 km easy (RPE 2-3, about 5:20-5:50/km), then the last 4 km at 4:15/km (race pace). Take water and fuel on the run.';
+  if (/^Long 16k \(2×3k @4:15\)/.test(t)) return 'Long run, 16 km: 4 km easy, 3 km at 4:15/km, 1 km easy, 3 km at 4:15/km, then 5 km easy. Take water and fuel on the run.';
+  if ((m = t.match(/^Long (\d+)k( easy)?$/))) {
+    const k = parseInt(m[1], 10);
+    return `Long run, ${k} km easy at RPE 2-3 (about 5:20-5:50/km, HR under about 160). Steady and conversational.${k >= 16 ? ' Take water and fuel on the run.' : ''}${m[2] ? ' Keep it truly easy.' : ''}`;
+  }
+  if ((m = t.match(/^Easy ([\d.]+)k \+ strides/))) {
+    return `Easy run, ${m[1]} km at RPE 2-3 (about 5:20-5:50/km, HR under about 160), then 6 × 20 s strides: fast but relaxed, walking or jogging back to recover fully.`;
+  }
+  if ((m = t.match(/^Easy ([\d.]+)k$/))) {
+    return `Easy run, ${m[1]} km at RPE 2-3 (about 5:20-5:50/km, HR under about 160). Conversational pace; this is where the aerobic base is built.`;
+  }
+  if ((m = t.match(/^Shakeout ([\d.]+)k/))) {
+    return `Shakeout: ${m[1]} km very easy the day before the race, then 4 × 20 s strides to stay sharp.`;
+  }
+  if (/^Swim \(technique\)/.test(t)) return '20-30 min of easy technique work (drills, relaxed breathing). Do it before the pull session so your shoulders are fresh.';
+  const base = t.replace(/\s*\(.*\)\s*$/, '');
+  const gym = {
+    'Push': 'Heavy bench (working up to 3 × 3), ISO Viking press, lateral raise and seated triceps press.',
+    'Pull': 'Pull-ups, T-bar row, rear delt fly and curls.',
+    'Upper': 'Push and pull mix: lighter-volume bench, pull-ups, row, shoulders and arms.',
+    'Legs A': 'Box squat, Bulgarian split squat, single-leg RDL, hip thrust and calf raise. Keep it light on weeks with race-pace running.',
+    'Legs B': 'Lighter leg work: single-leg exercises, hamstrings and calves.'
+  }[base];
+  if (gym && base !== t) {
+    const mod = (t.match(/\(([^)]*)\)\s*$/) || [])[1] || '';
+    return gym + (/light|half/.test(mod) ? ' Keep the load and volume down.' : '') + (/optional/.test(mod) ? ' Optional: drop it first if you feel flat.' : '');
+  }
+  if (gym && /^Legs [AB]$/.test(t)) return gym;
+  return null;
+}
 function getCoachNote(type) {
-  return SESSION_COACH_NOTES[type] || null;
+  return SESSION_COACH_NOTES[type] || _planSessionNote(type) || null;
 }
 
 // ── Structured run sessions ─────────────────────────────────────────────────

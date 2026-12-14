@@ -5,7 +5,7 @@
 // It no longer precaches or intercepts anything: it just clears out any
 // caches left behind by the old version and unregisters itself so installed
 // clients fall back to normal network requests.
-const CACHE = 'training-dash-v26';
+const CACHE = 'training-dash-v27';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
