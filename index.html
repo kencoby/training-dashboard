@@ -5010,9 +5010,9 @@ const PLACEMENT_STD_START = 9 * 60, PLACEMENT_STD_END = 17 * 60;
 const WALKING_PAD_AWAY_FROM = '2026-12-15'; // in Kidderminster for Christmas; move later when back in Swansea
 const DAY_ADJUSTMENTS = {
   // David Lloyd Worcester two-week pass (Dec 2026): lift there 07:15–07:45,
-  // revise and train at the club, leave about 16:30 (home ~17:00).
+  // day at the club from 08:00, leave about 16:30 (home ~17:00).
   ...Object.fromEntries(['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23']
-    .map(ds => [ds, { travel: ['07:15', '07:45', '🚗 Travel to David Lloyd Worcester'], travelHome: ['16:30', '17:00', '🚗 Home from David Lloyd'], away: true }])),
+    .map(ds => [ds, { travel: ['07:15', '08:00', '🚗 Travel to David Lloyd Worcester (day starts 08:00)'], travelHome: ['16:30', '17:00', '🚗 Home from David Lloyd'], away: true }])),
   // Tue 27 Oct: to the placement hospital's accommodation in the morning
   // (revise there), placement ~14:00–20:00, staying the night. Run if the
   // weather allows, no gym. Back to normal Wed.
