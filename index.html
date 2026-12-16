@@ -2741,7 +2741,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'plan_pins', 'plan_hidden', 'day_plans',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'run_km_edits', 'daily_reviews', 'pause_food_weight', 'plan_pins', 'plan_hidden', 'day_plans',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -4102,7 +4102,16 @@ function reorderTask(srcId, dstId, priority) {
 const STEP_GOAL = 20000; // walking pad tops up low-mileage days
 // Step colour bands: red under 10k, amber 10k–20k, green 20k+
 function stepColour(n) { return n == null ? 'var(--text-faint)' : n >= 20000 ? '#2D7A47' : n >= 10000 ? '#D99A0B' : 'var(--danger)'; }
-const DAILY_HABITS = [
+// Weigh-in and calorie/protein tracking paused while at the family home for
+// Christmas (Dec 2026). Synced flag 'pause_food_weight'; missing = paused.
+const PAUSABLE_HABITS = ['h-weight', 'h-calories', 'h-protein'];
+function foodWeightPaused() { try { const v = localStorage.getItem('pause_food_weight'); return v === null ? true : JSON.parse(v) === true; } catch { return true; } }
+function setFoodWeightPaused(on) {
+  localStorage.setItem('pause_food_weight', JSON.stringify(!!on));
+  try { syncPush('pause_food_weight', !!on); } catch {}
+  setTimeout(() => location.reload(), 400);
+}
+const _ALL_DAILY_HABITS = [
   { id: 'h-top-priority', label: 'Top priority', auto: 'top-task',    group: 'Tracked automatically' },
   { id: 'h-cardio',    label: 'Cardio',   auto: 'strava-cardio',   group: 'Tracked automatically' },
   { id: 'h-strength',  label: 'Strength', auto: 'strava-strength', group: 'Tracked automatically' },
@@ -4125,6 +4134,7 @@ const DAILY_HABITS = [
   { id: 'h-skincare-pm', label: 'Skin care PM', group: 'Personal care' },
   { id: 'h-haircare',    label: 'Hair care',    group: 'Personal care' },
 ];
+const DAILY_HABITS = _ALL_DAILY_HABITS.filter(h => !(foodWeightPaused() && PAUSABLE_HABITS.includes(h.id)));
 const HABIT_GROUP_ORDER = ['Tracked automatically', 'Revision', 'Wellness', 'Personal care', 'Home'];
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4309,6 +4319,15 @@ function renderHabits() {
   const streaks = getHabitStreaks();
 
   let lastGroup = null;
+  setTimeout(() => {
+    const hl = document.getElementById('habit-list'); if (!hl) return;
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:11px;color:var(--text-muted);margin-top:10px';
+    note.innerHTML = foodWeightPaused()
+      ? '⏸ Weigh-in and calorie/protein tracking are paused. <a href="#" onclick="setFoodWeightPaused(false);return false" style="color:var(--accent-text)">Turn back on</a>'
+      : '<a href="#" onclick="setFoodWeightPaused(true);return false" style="color:var(--text-faint)">Pause weigh-in and calorie tracking</a>';
+    hl.appendChild(note);
+  }, 0);
   setH('habit-list', ordered.map((h, i) => {
     const autoOn = h.auto ? (auto[h.id] || false) : false;
     // Going over the calorie goal unticks it, even if it was ticked by hand.
@@ -7314,10 +7333,14 @@ function _ukmlaDayKind(ds) {
   return { kind: 'full' };
 }
 const _ukDay = (ds, label, groups, ids) => ({ date: ds, label, groups, ids: ids || [] });
+// Topics already ticked on an earlier day (set by ukmlaBuildPlan) — a block that
+// comes back because some of it was missed only lists what's still to do.
+let _ukDoneText = new Set();
 const _ukBlockDay = (ds, blocks) => {
   const groups = [];
   blocks.forEach(b => {
-    const hy = b.items.filter(x => x[0] === '*').map(x => x.slice(1)), rest = b.items.filter(x => x[0] !== '*');
+    const left = b.items.filter(x => !_ukDoneText.has(x.replace(/^\*/, '')));
+    const hy = left.filter(x => x[0] === '*').map(x => x.slice(1)), rest = left.filter(x => x[0] !== '*');
     if (hy.length) groups.push({ subject: `${b.system} — High Yield`, items: hy });
     if (rest.length) groups.push({ subject: `${b.system} — Also covered`, items: rest });
   });
@@ -7401,8 +7424,21 @@ function ukmlaBuildPlan() {
   kinds[UKMLA_OSCE_EVE] = { kind: 'osceEve' };
   kinds[UKMLA_OSCE_DATE] = { kind: 'osceExam' };
   kinds[UKMLA_AKT_EVE] = { kind: 'eve' };
-  // frozen days keep what they were; note the blocks they used
-  dates.forEach(ds => { if (frozen(ds)) (snap[ds].ids || []).forEach(id => used.add(id)); });
+  // frozen days keep what they were; note the blocks they used. Missed topics
+  // come back: a first-pass block from an earlier day only counts as covered
+  // once every topic in it has been ticked (on any day) — otherwise it goes
+  // back in the queue with just its unticked topics, ahead of new systems.
+  _ukDoneText = new Set();
+  Object.keys(prog).forEach(ds => {
+    const day = snap[ds]; if (!day || ds < UKMLA_PLAN_START) return;
+    const items = ukmlaFlatItems(day);
+    (prog[ds] || []).forEach((v, i) => { if (v && items[i]) _ukDoneText.add(items[i]); });
+  });
+  const blockDone = id => { const b = UKMLA_BLOCKS.find(x => x.id === id); return !b || b.items.every(x => _ukDoneText.has(x.replace(/^\*/, ''))); };
+  dates.forEach(ds => {
+    if (!frozen(ds)) return;
+    (snap[ds].ids || []).forEach(id => { if (/^p\d:/.test(id) || ds >= todayStr || blockDone(id)) used.add(id); });
+  });
   const blocks1 = UKMLA_BLOCKS.filter(b => !used.has(b.id));
   const blocks2 = UKMLA_BLOCKS.filter(b => !used.has('p2:' + b.id));
   // Revision days: full days take 2 systems (first pass) / 4 (high-yield second
@@ -7719,13 +7755,14 @@ function buildDayReport(ds) {
     const meals = safe(() => _insMeals(ds).map(m => `${_hm(_insMinOf(m.t))} ${m.kcal} kcal`), []);
     return { kcal: kcal != null ? Math.round(kcal) : null, kcalTarget: t.kcal, protein: _foodVal('protein', ds), proteinTarget: t.protein, fat: _foodVal('total_fat', ds), carbs: _foodVal('carbohydrates', ds), meals };
   }, null);
+  if (foodWeightPaused()) r.diet = { paused: true, note: 'Phil is at his family home for Christmas: calorie counting and weigh-ins are paused on purpose. Do not review food, calories, protein or weight.' };
   // Body
   r.body = safe(() => ({
     sleepHrs: _healthValueOnDate('sleep_analysis', ds), sleepScore: safe(() => computeSleepScoreForDate(ds)),
     recovery: safe(() => (computeRecoveryForDate(ds) || {}).score), hrv: _healthValueOnDate('heart_rate_variability', ds), restingHr: _healthValueOnDate('resting_heart_rate', ds),
     steps: _healthValueOnDate('step_count', ds), stepGoal: typeof STEP_GOAL !== 'undefined' ? STEP_GOAL : null,
     stress: safe(() => (insStressForDate(ds) || {}).score), energyBankNow: ds === new Date().toLocaleDateString('en-CA') ? safe(() => (insEnergyBank(ds) || {}).now) : null,
-    weight: _healthValueOnDate('weight_body_mass', ds)
+    weight: foodWeightPaused() ? undefined : _healthValueOnDate('weight_body_mass', ds)
   }), null);
   // Habits
   r.habits = safe(() => {
@@ -8327,7 +8364,7 @@ function renderUkmlaPlan() {
 }
 // Catch-up only counts from the current schedule's start (cleared 13 Nov 2026,
 // when the plan switched to whole subjects); older plan days are ignored.
-const UKMLA_CATCHUP_FROM = '2026-12-03';
+const UKMLA_CATCHUP_FROM = '2026-12-16'; // reset 16 Dec when missed topics were folded back into the plan; first-pass topics no longer listed here — they go back into the plan (see ukmlaBuildPlan)
 function ukmlaPastIncompleteByDay(progress, todayStr) {
   return UKMLA_REVISION_PLAN
     .filter(day => day.date < todayStr && day.date >= UKMLA_CATCHUP_FROM)
@@ -8339,6 +8376,7 @@ function ukmlaPastIncompleteByDay(progress, todayStr) {
         g.items.forEach(item => {
           const i = idx++;
           if (g.subject === UKMLA_ANKI_SUBJECT) return; // a missed evening Anki isn't caught up
+          if (g.subject && / — (High Yield|Also covered)$/.test(g.subject)) return; // missed first-pass topics are rescheduled in the plan itself
           if (!arr[i] && !(typeof _revMovePending === 'function' && _revMovePending(day.date, i))) items.push({ idx: i, subject: g.subject, text: item });
         });
       });
@@ -16771,7 +16809,7 @@ function renderHomeStatRow() {
       const activeToday = _kjToKcal(_healthValueOnDate('active_energy', todayStr));
       const basalToday = _kjToKcal(_healthValueOnDate('basal_energy_burned', todayStr));
       const output = (activeToday != null || basalToday != null) ? (activeToday || 0) + (basalToday || 0) : null;
-      if (intake == null || output == null) {
+      if (intake == null || output == null || foodWeightPaused()) {
         balCard.style.display = 'none';
       } else {
         const net = intake - output;
