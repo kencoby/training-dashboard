@@ -7408,6 +7408,20 @@ function _ukmlaSaveAhead(a) {
   localStorage.setItem('ukmla_ahead', JSON.stringify(a));
   if (typeof syncPush === 'function') try { syncPush('ukmla_ahead', a); } catch {}
 }
+// Pulled-forward items from day `from` that aren't ticked yet (on the day they were pulled to).
+function ukmlaAheadLeft(from, snap, prog) {
+  snap = snap || _ukmlaSnapshot(); prog = prog || getUkmlaProgress();
+  const a = _ukmlaAhead(); let left = 0;
+  Object.keys(a.extra).forEach(p => (a.extra[p] || []).forEach(en => {
+    if (en.from !== from) return;
+    const day = snap[p] || UKMLA_REVISION_PLAN.find(d => d.date === p);
+    const ticks = prog[p] || [];
+    let i = 0, seen = 0;
+    if (day) ukmlaGroups(day).forEach(g => g.items.forEach(() => { const t = !!ticks[i++]; if (g.extra) { seen++; if (!t) left++; } }));
+    if (!seen) left++; // not on the list yet — not done
+  }));
+  return left;
+}
 function _ukAppendAhead(d, entries) {
   entries.forEach(en => {
     const miss = (en.ids || []).filter(id => !(d.ids || []).includes(id));
@@ -7474,7 +7488,8 @@ function ukmlaBuildPlan() {
     if (!/^p\d:/.test(id)) aheadAt[id] = ds;
     if (/^p\d:/.test(id) || ds >= todayStr || blockDone(id)) used.add(id);
   })));
-  Object.keys(ahead.rest).forEach(ds => { if (kinds[ds] && ['full', 'short'].includes(kinds[ds].kind) && !frozen(ds)) kinds[ds] = { kind: 'ahead', from: ahead.rest[ds] }; });
+  // a "rest" choice only counts once everything pulled forward from that day is ticked
+  Object.keys(ahead.rest).forEach(ds => { if (kinds[ds] && ['full', 'short'].includes(kinds[ds].kind) && !frozen(ds) && ukmlaAheadLeft(ds, snap, prog) === 0) kinds[ds] = { kind: 'ahead', from: ahead.rest[ds] }; });
   const blocks1 = UKMLA_BLOCKS.filter(b => !used.has(b.id));
   const blocks2 = UKMLA_BLOCKS.filter(b => !used.has('p2:' + b.id));
   // Revision days: full days take 2 systems (first pass) / 4 (high-yield second
@@ -8395,8 +8410,8 @@ function ukmlaAheadHtml(ds) {
   ukmlaGroups(day).forEach(g => g.items.forEach(() => { const t = !!ticked[i++]; if (g.extra) { if (t) extraTicked = true; } else if (g.subject !== UKMLA_ANKI_SUBJECT && (day.ids || []).length && !t) mainLeft++; }));
   let html = '';
   entries.forEach((en, k) => {
-    const rest = !!a.rest[en.from];
-    html += `<div style="font-size:12.5px;color:#4A3B2E;margin-bottom:6px">⏩ You pulled <b>${fmt(en.from)}</b>'s revision forward to today. What should ${fmt(en.from)} be?</div>
+    const rest = !!a.rest[en.from], left = rest ? ukmlaAheadLeft(en.from) : 0;
+    html += `<div style="font-size:12.5px;color:#4A3B2E;margin-bottom:6px">⏩ You pulled <b>${fmt(en.from)}</b>'s revision forward to today. What should ${fmt(en.from)} be?${left ? `<br><span style="color:#b45309">Rest day starts once the pulled items are all ticked — ${left} left. Anything unfinished goes back on ${fmt(en.from)}.</span>` : ''}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${btn(!rest, 'Fill with new topics (eases timeline)', `ukmlaAheadChoice('${en.from}',false)`)}${btn(rest, 'Rest day (already covered)', `ukmlaAheadChoice('${en.from}',true)`)}${extraTicked ? '' : btn(false, 'Undo', `ukmlaAheadUndo('${ds}',${k})`)}</div>`;
   });
   const next = _ukmlaNextDay(ds);
