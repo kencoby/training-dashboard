@@ -7501,7 +7501,7 @@ function ukmlaBuildPlan() {
       return d;
     };
     if (a && a[0] === 'p1r') { const d1 = _recap(_ukBlockDay(ds, [a[1]]), a[2]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
-    if (a && a[0] === 'osce') return out.push(_recap(_ukDay(ds, 'OSCE practice day', [{ subject: 'OSCE', items: ['Timed OSCE circuit: 6–8 stations across systems, ideally with a partner', 'Re-run the weakest stations'] }, { subject: null, items: ['30 mixed Passmedicine questions + Anki reviews'] }]), a[1]));
+    if (a && a[0] === 'osce') return out.push(_recap(_ukDay(ds, 'OSCE practice day', [{ subject: 'OSCE', items: ['Timed OSCE circuit: 6–8 stations across systems, ideally with a partner', 'Re-run the weakest stations'] }, { subject: null, items: ['50 mixed Passmedicine questions + Anki reviews'] }]), a[1]));
     if (!a || a[0] === 'mock') return out.push(_ukDay(ds, 'Full mock + review', [{ subject: 'Mock', items: ['Timed mock: 100 mixed questions (Passmedicine mock or MLA practice paper)', 'Review every wrong answer and add Anki cards'] }]));
     if (a[0] === 'p1') { const d1 = _ukBlockDay(ds, a[1]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
     const d = _ukSecondDay(ds, a[1]);
@@ -7550,6 +7550,19 @@ function getUkmlaWeakTopics() {
 }
 // Daily question set: 30 Passmedicine questions filtered to the day's system
 // (so a low score points at that day's topics); the recap day stays mixed.
+// From 17 Dec: one 30-question set per system on the day (new topics and recaps
+// alike); a day with no single system gets one 50-question mixed set.
+const UKMLA_QSPLIT_FROM = '2026-12-17';
+function _ukmlaSetItems(day) {
+  if (day.date < UKMLA_QSPLIT_FROM) return [_ukmlaSetText(day)];
+  const names = [];
+  day.groups.forEach(g => {
+    if (!g.subject || !/—\s*(High Yield|Also covered|Recap)/i.test(g.subject)) return;
+    const n = g.subject.replace(/\s*—.*$/, '');
+    if (n && n !== 'Recap' && !names.includes(n)) names.push(n);
+  });
+  return names.length ? names.map(n => `30 Passmedicine questions – ${n}`) : ['50 Passmedicine questions – mixed, all systems'];
+}
 function _ukmlaSetText(day) {
   const names = day.groups.filter(g => g.subject && /High Yield/.test(g.subject)).map(g => g.subject.replace(/\s*—\s*High Yield/, ''));
   const name = names.length ? [...new Set(names)].join(' & ') : null;
@@ -7574,7 +7587,7 @@ function ukmlaGroups(day) {
     if (g.items.includes('Mixed Passmedicine set + Anki reviews')) {
       const rest = g.items.filter(it => it !== 'Mixed Passmedicine set + Anki reviews');
       if (rest.length) groups.push({ ...g, items: rest });
-      groups.push({ subject: UKMLA_Q_SUBJECT, items: [_ukmlaSetText(day)] });
+      groups.push({ subject: UKMLA_Q_SUBJECT, items: _ukmlaSetItems(day) });
       groups.push({ subject: UKMLA_ANKI_SUBJECT, items: [_ukmlaAnkiText(day)] });
     } else groups.push(g);
   });
