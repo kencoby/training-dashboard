@@ -883,6 +883,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
   <button class="sub-tab-btn" data-subtab="train-cycling">Cycling</button>
   <button class="sub-tab-btn" data-subtab="train-swimming">Swimming</button>
   <button class="sub-tab-btn" data-subtab="train-other">Other</button>
+  <button class="sub-tab-btn" data-subtab="train-sauna">Sauna</button>
 </nav>
 
 <div class="sub-tab-pane active" id="sub-tab-train-overview">
@@ -1252,6 +1253,13 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 </div>
 
 </div><!-- /sub-tab-train-swimming -->
+
+<div class="sub-tab-pane" id="sub-tab-train-sauna">
+<div class="section">
+<h2>🧖 Sauna</h2>
+<div class="card" id="sauna-card"></div>
+</div>
+</div><!-- /sub-tab-train-sauna -->
 
 <div class="sub-tab-pane" id="sub-tab-train-other">
 
@@ -2741,7 +2749,7 @@ const SYNC_KEYS = [
   'weight_goal', 'cst_grades', 'audit_cycle', 'ukmla_progress', 'ukmla_plan_snapshot', 'macro_targets',
   'wardrobe_items', 'wardrobe_wears',
   'hm_race', 'hm_prediction_log', 'ukmla_scores', 'task_day_choices', 'day_lists', 'plan_moves', 'sleep_target', 'wake_defaults',
-  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'ukmla_ahead', 'run_km_edits', 'daily_reviews', 'pause_food_weight', 'plan_pins', 'plan_hidden', 'day_plans',
+  'checkins', 'life_status', 'sleep_payback', 'weekly_goals', 'experiments', 'shutdowns', 'plan_results', 'session_times', 'osce_ticks', 'ukmla_deepdive', 'ukmla_ahead', 'sauna_log', 'run_km_edits', 'daily_reviews', 'pause_food_weight', 'plan_pins', 'plan_hidden', 'day_plans',
   'journal_factors', 'blood_results', 'bio_profile'
 ];
 
@@ -4120,6 +4128,7 @@ const _ALL_DAILY_HABITS = [
   { id: 'h-weight',    label: 'Weigh in',     auto: 'weight',      group: 'Tracked automatically' },
   { id: 'h-calories',  label: 'Under calorie target', auto: 'health-calories', group: 'Tracked automatically' },
   { id: 'h-protein',   label: 'Protein target',   auto: 'health-protein',  group: 'Tracked automatically' },
+  { id: 'h-sauna',     label: 'Sauna',        auto: 'sauna',       group: 'Tracked automatically' },
   // Revision (Nov 2026). Ids kept for Anki/Passmed so their history and streaks carry on.
   // OSCE revision shows today's station next to it, and ticks from the plan's OSCE block too.
   { id: 'h-topics',          label: "Today's topics",        auto: 'ukmla-topics',  group: 'Revision' },
@@ -4272,8 +4281,66 @@ function getAutoHabitStateOnDate(dateStr) {
     'h-calories': underCalories,
     'h-protein':  proteinMet,
     'h-top-priority': topDone,
+    'h-sauna': getSaunaLog().some(x => x.date === dateStr),
   };
 }
+// ── Sauna log ('sauna_log', synced): [{ id, date, min, temp }] ───────────────
+function getSaunaLog() { try { return JSON.parse(localStorage.getItem('sauna_log')) || []; } catch { return []; } }
+function _saveSaunaLog(l) {
+  localStorage.setItem('sauna_log', JSON.stringify(l));
+  try { syncPush('sauna_log', l); } catch {}
+  renderSauna(); try { recomputeAllStreaks(); renderHabits(); } catch {}
+}
+function addSauna() {
+  const g = id => document.getElementById(id);
+  const date = g('sauna-date').value || new Date().toLocaleDateString('en-CA');
+  const min = parseFloat(g('sauna-min').value), temp = parseFloat(g('sauna-temp').value);
+  if (!(min > 0)) { g('sauna-min').focus(); return; }
+  const l = getSaunaLog();
+  l.push({ id: 's' + Date.now().toString(36), date, min: Math.round(min), temp: temp > 0 ? Math.round(temp) : null });
+  l.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  _saveSaunaLog(l);
+}
+function delSauna(id) { _saveSaunaLog(getSaunaLog().filter(x => x.id !== id)); }
+function renderSauna() {
+  const el = document.getElementById('sauna-card'); if (!el) return;
+  const l = getSaunaLog(), today = new Date().toLocaleDateString('en-CA');
+  const dOff = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
+  const mon = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); })();
+  const sum = arr => arr.reduce((n, x) => n + x.min, 0);
+  const wk = l.filter(x => x.date >= mon && x.date <= today), mo = l.filter(x => x.date >= today.slice(0, 8) + '01' && x.date <= today), d30 = l.filter(x => x.date >= dOff(29));
+  const temps = d30.filter(x => x.temp);
+  const avgT = temps.length ? Math.round(temps.reduce((n, x) => n + x.temp, 0) / temps.length) : null;
+  const tile = (v, k) => `<div style="flex:1;min-width:90px;padding:8px 10px;border-radius:10px;background:#FBF7F2"><div style="font-size:18px;font-weight:800;color:#4A3B2E">${v}</div><div style="font-size:11px;color:#A6937F">${k}</div></div>`;
+  // last 8 weeks, minutes per week
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) { const d = new Date(mon + 'T12:00:00'); d.setDate(d.getDate() - 7 * i); const a = d.toLocaleDateString('en-CA'); d.setDate(d.getDate() + 6); const b = d.toLocaleDateString('en-CA'); weeks.push({ a, m: sum(l.filter(x => x.date >= a && x.date <= b)) }); }
+  const maxW = Math.max(1, ...weeks.map(w => w.m));
+  const bars = `<div style="display:flex;align-items:flex-end;gap:6px;height:70px;margin-top:6px">${weeks.map(w => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%" title="w/c ${w.a}: ${w.m} min"><div style="font-size:10px;color:#A6937F">${w.m || ''}</div><div style="width:100%;border-radius:4px 4px 0 0;background:${w.a === mon ? '#c2410c' : '#F0C9A8'};height:${Math.round(w.m / maxW * 50)}px"></div></div>`).join('')}</div>
+    <div style="display:flex;gap:6px">${weeks.map(w => `<div style="flex:1;text-align:center;font-size:10px;color:#A6937F">${new Date(w.a + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>`).join('')}</div>`;
+  const inp = 'border:1px solid #F0E1D2;border-radius:8px;padding:6px 8px;font-size:13px';
+  const rows = l.slice(-15).reverse().map(x => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #F7ECDE;font-size:13px">
+      <span style="flex:1">${new Date(x.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+      <span style="font-weight:700">${x.min} min</span><span style="width:52px;text-align:right;color:#A6937F">${x.temp ? x.temp + '°C' : ''}</span>
+      <button onclick="delSauna('${x.id}')" title="Delete" style="border:none;background:none;color:#A6937F;cursor:pointer">✕</button></div>`).join('');
+  el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="date" id="sauna-date" value="${today}" style="${inp}">
+      <input type="number" id="sauna-min" min="1" max="120" placeholder="Minutes" style="${inp};width:90px" onkeydown="if(event.key==='Enter')addSauna()">
+      <input type="number" id="sauna-temp" min="40" max="120" placeholder="°C (optional)" style="${inp};width:110px" onkeydown="if(event.key==='Enter')addSauna()">
+      <button onclick="addSauna()" style="padding:6px 14px;border-radius:8px;border:none;background:#c2410c;color:#fff;font-weight:700;cursor:pointer">Log</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      ${tile(`${sum(wk)} min`, `this week · ${wk.length} session${wk.length === 1 ? '' : 's'}`)}
+      ${tile(`${sum(mo)} min`, `this month · ${mo.length} session${mo.length === 1 ? '' : 's'}`)}
+      ${tile(d30.length ? Math.round(sum(d30) / d30.length) + ' min' : '–', 'avg session (30 days)')}
+      ${tile(avgT ? avgT + '°C' : '–', 'avg temperature (30 days)')}
+    </div>
+    <div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;margin-top:14px">Minutes per week</div>
+    ${bars}
+    <div style="font-size:11px;font-weight:700;color:#A6937F;text-transform:uppercase;letter-spacing:.05em;margin-top:14px">Recent sessions</div>
+    ${rows || '<div class="sub" style="font-size:12px;padding:4px 0">No sessions logged yet.</div>'}`;
+}
+setTimeout(() => { try { renderSauna(); } catch {} }, 0);
 function getAutoHabitState() {
   return getAutoHabitStateOnDate(new Date().toLocaleDateString('en-CA'));
 }
@@ -16686,6 +16753,7 @@ function applySyncUpdates(updated) {
     renderTrainingTodo();
   });
   if (updated.includes('daily_habits')) safe(renderHabits);
+  if (updated.includes('sauna_log')) safe(() => { renderSauna(); recomputeAllStreaks(); renderHabits(); });
   if (updated.includes('sleep_target')) safe(() => { renderWhoopSleep(); _refreshPlan(); });
   if (updated.includes('wake_defaults') || updated.includes('wake_overrides')) safe(_refreshPlan);
   if (updated.includes('plan_results')) safe(() => { renderPlanTargets(); _refreshPlan(); renderTrainingTodo(); });
