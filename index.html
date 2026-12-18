@@ -7387,8 +7387,10 @@ const UKMLA_OSCE_MOCK = '2027-01-16', UKMLA_OSCE_EVE = '2027-01-17', UKMLA_AKT_E
 const UKMLA_PLAN_START = '2026-12-03'; // restarted 2 Dec 2026 to begin Thu 3 Dec — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
+const UKMLA_NO_SHIFTS_FROM = '2026-12-18';
 function _ukmlaDayKind(ds) {
   if (ds === '2026-12-25') return { kind: 'off', why: 'Christmas Day' };
+  if (ds >= UKMLA_NO_SHIFTS_FROM) return { kind: 'full' }; // no more shifts before the exams (said 18 Dec) — shift events in the calendar are ignored
   let shifts = [];
   try { shifts = getDayEvents(ds).filter(e => e.kind === 'shift' || e.calendar === 'v'); } catch {} // 'v' = bank shifts calendar
   const longest = shifts.reduce((m, e) => Math.max(m, (e.e || 0) - (e.s || 0)), 0);
