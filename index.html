@@ -496,6 +496,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
       <div style="font-size:10.5px;font-weight:600;display:inline;margin-left:5px;opacity:.85" id="home-balance-card-sub"></div>
     </div>
     <div id="home-coach" class="card" style="display:none;grid-column:1/-1;padding:10px 12px;border-left:4px solid #7c3aed"></div>
+    <div id="home-pinned-notes" style="display:none;grid-column:1/-1"></div>
     <div id="home-insight-line" onclick="openInsights()" title="Open Health → Insights" style="display:none;grid-column:1/-1;cursor:pointer;border-radius:var(--radius-md);padding:5px 10px;background:var(--surface-hover);font-size:12px;font-weight:600;color:var(--text-muted)"></div>
   </div>
 
@@ -3555,7 +3556,26 @@ function saveEditNote(id, newText) {
 
 const NOTE_LABEL_MAP = { idea:'💡 Idea', todo:'☑️ To-do', med:'🩺 Med', training:'🏃 Training' };
 
+// Home: pinned notes, always on the front page
+function renderHomePinnedNotes() {
+  const el = document.getElementById('home-pinned-notes'); if (!el) return;
+  const pins = getNotes().filter(n => n.pinned).sort((a, b) => b.ts - a.ts);
+  if (!pins.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = '';
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin:0 2px 6px"><span style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em">📌 Pinned notes</span>
+      <button onclick="switchTab('notes')" style="margin-left:auto;border:none;background:none;color:#8B7CF6;font:inherit;font-size:12px;cursor:pointer">All notes →</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px">${pins.map(n => {
+      const lbl = n.label && NOTE_LABEL_MAP[n.label] ? `<span style="background:#FBF1E7;border-radius:99px;padding:1px 7px;font-size:10.5px;color:#7A6656">${NOTE_LABEL_MAP[n.label]}</span>` : '';
+      return `<div class="note-card pinned" style="margin:0;padding:10px 12px;position:relative">
+        <button class="note-action-btn" onclick="togglePin('${n.id}')" title="Unpin" style="position:absolute;top:6px;right:6px">📌</button>
+        <div onclick="this.style.webkitLineClamp=this.style.webkitLineClamp==='unset'?'5':'unset'" title="Tap to expand" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;padding-right:26px;cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden">${escHtml(n.text)}</div>
+        ${lbl ? `<div style="margin-top:6px">${lbl}</div>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+}
+setTimeout(() => { try { renderHomePinnedNotes(); } catch {} }, 0);
 function renderNotes() {
+  try { renderHomePinnedNotes(); } catch {}
   const el = document.getElementById('notes-list');
   if (!el) return;
   let notes = getNotes();
