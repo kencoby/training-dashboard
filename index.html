@@ -7424,6 +7424,7 @@ const _ukDay = (ds, label, groups, ids) => ({ date: ds, label, groups, ids: ids 
 // comes back because some of it was missed only lists what's still to do.
 let _ukDoneText = new Set();
 // topics moved between blocks: hidden before this date so already-ticked lists don't shift
+const UKMLA_ADD_TO_DAY = { '2026-12-19': [{ subject: 'Paediatrics — High Yield', items: ['Childhood hip/ leg disorders (including Perthes disease, slipped upper femoral epiphyses, developmental dysplasia of the hip)'] }] };
 const UKMLA_MOVED_FROM = { '*Childhood hip/ leg disorders (including Perthes disease, slipped upper femoral epiphyses, developmental dysplasia of the hip)': '2026-12-20' }; // from Orthopaedics & trauma to Paediatrics
 const _ukBlockDay = (ds, blocks) => {
   const groups = [];
@@ -7671,6 +7672,8 @@ function ukmlaBuildPlan() {
     if (a[0] === 'p3') { d.label = d.label.replace('Second pass', 'Third pass'); d.groups.forEach(g => { if (g.subject) g.subject = g.subject.replace('(second pass)', '(third pass)'); }); d.ids = a[1].map(b => 'p3:' + b.id); }
     out.push(d);
   });
+  // one-off topics added to a day's list after it was started — appended at the end so ticks don't shift
+  out.forEach((d, i) => { const add = UKMLA_ADD_TO_DAY[d.date]; if (add && !d.groups.some(g => g.added)) out[i] = { ...d, groups: d.groups.concat(add.map(g => ({ ...g, added: true, extra: true }))) }; });
   out.forEach((d, i) => { const en = ahead.extra[d.date]; if (en && en.length && en.some(e => (e.ids || []).some(id => !(d.ids || []).includes(id)))) out[i] = _ukAppendAhead(JSON.parse(JSON.stringify(d)), en); });
   out.push(_ukDay(UKMLA_EXAM_DATE, 'UKMLA AKT — paper 1', [{ subject: null, items: ['UKMLA AKT paper 1'] }]));
   out.push(_ukDay(UKMLA_AKT_DAY2, 'UKMLA AKT — paper 2', [{ subject: null, items: ['UKMLA AKT paper 2'] }]));
