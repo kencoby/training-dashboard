@@ -7533,6 +7533,7 @@ function _ukAppendAhead(d, entries) {
 // recap is the system's top high-yield topics (ones you flagged ⚑ first) plus
 // 20 questions, instead of re-reading every high-yield topic.
 const UKMLA_TWO_A_DAY_FROM = '2026-12-18', UKMLA_RECAP_TOPICS = 5;
+const UKMLA_PRIORITY = ['pa1', 'og1', 'og2', 'og3', 'ne1', 'ne2', 'sk1', 'ms1'];
 const UKMLA_QSPLIT_FROM = '2026-12-17';
 const UKMLA_Q_SUBJECT = 'Mixed questions', UKMLA_ANKI_SUBJECT = 'Evening Anki'; // defined before the first ukmlaBuildPlan() call
 function ukmlaBuildPlan() {
@@ -7596,6 +7597,8 @@ function ukmlaBuildPlan() {
   const useDays = fullDays.filter(ds => ds !== recapDay);
   const assign = {};
   let q1 = blocks1.slice(), q2 = blocks2.slice();
+  // weakest systems first (said 19 Dec): paeds, O&G, neurology, derm, rheumatology
+  q1 = [...UKMLA_PRIORITY.map(id => q1.find(b => b.id === id)).filter(Boolean), ...q1.filter(b => !UKMLA_PRIORITY.includes(b.id))];
   // Phase 1 (to the OSCE): one system a day so OSCE stations get the bulk of
   // the time; spare days become OSCE practice days.
   const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_DATE);
