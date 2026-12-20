@@ -8238,7 +8238,8 @@ function osceToggle(k, on) {
   setOsceTick(k, on);
   renderOsceChecklist();
   try { if (typeof _refreshPlan === 'function') _refreshPlan(); } catch {}
-  try { document.querySelectorAll('[id^="ukmla-body-"]').forEach(el => renderUkmlaDay(el.id.slice(11))); } catch {}
+  try { document.querySelectorAll('[id^="ukmla-body-"]').forEach(el => { if (el.id !== 'ukmla-body-catchup') renderUkmlaDay(el.id.slice(11)); }); } catch {}
+  try { const a = document.getElementById('acc-ukmla-catchup'), closed = a && a.classList.contains('closed'); renderUkmlaCatchup(); if (closed) document.getElementById('acc-ukmla-catchup')?.classList.add('closed'); } catch {}
 }
 function renderOsceChecklist() {
   const el = document.getElementById('osce-checklist'); if (!el) return;
@@ -8636,7 +8637,13 @@ function renderUkmlaCatchup() {
   const todayStr = new Date().toLocaleDateString('en-CA');
   const progress = getUkmlaProgress();
   const pending = ukmlaPastIncompleteByDay(progress, todayStr);
-  const totalPending = pending.reduce((sum, d) => sum + d.items.length, 0);
+  // OSCE stations that were scheduled on an earlier day and still aren't ticked
+  const oTicks = getOsceTicks(), oSeen = new Set(), oMissed = [];
+  UKMLA_REVISION_PLAN.filter(d => d.date < todayStr && d.date >= UKMLA_CATCHUP_FROM).forEach(d => {
+    let st = null; try { st = ukmlaOsceFor(d.date); } catch {}
+    (st && st.stations || []).forEach(i => { if (!oTicks[i.k] && !oSeen.has(i.k)) { oSeen.add(i.k); oMissed.push({ date: d.date, i }); } });
+  });
+  const totalPending = pending.reduce((sum, d) => sum + d.items.length, 0) + oMissed.length;
   if (!totalPending) { el.innerHTML = ''; return; }
   const body = pending.map(({ day, items }) => {
     let lastSubject;
@@ -8652,7 +8659,13 @@ function renderUkmlaCatchup() {
       </label>`;
     }).join('');
     return `<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:#7A6656;margin:10px 0 2px">${fmtDate(day.date)} — ${escHtml(day.label)}</div>${rows}</div>`;
-  }).join('');
+  }).join('') + (oMissed.length ? `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#E8F4F8">
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:2px">🩺 OSCE stations missed</div>
+    ${oMissed.map(({ date, i }) => `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+      <input type="checkbox" onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+      <span>${escHtml(i.text)}${i.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(i.sysName)} — ${escHtml(i.g)} · ${fmtDate(date)}</span></span></label>`).join('')}
+    <div style="font-size:11px;color:#7A9AA6;margin-top:4px">Ticks here tick the OSCE checklist too (Medicine → OSCE).</div>
+  </div>` : '');
   el.innerHTML = `<div class="accordion" id="acc-ukmla-catchup">
     <div class="accordion-header" onclick="toggleAccordion('ukmla-catchup')">
       <span class="accordion-title">⏳ Still to revise</span>
