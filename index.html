@@ -5790,7 +5790,7 @@ function _autoPlanDay(ds, opts = {}) {
   const shortSleep = slept && slept.hrs < 6 ? slept.hrs : null;
   const lowRec = (() => { try { return lfLowRecovery(ds); } catch { return false; } })();
   if (shortSleep != null || lowRec || shiftDay) {
-    sessions = sessions.map(x => ['5K Time Trial', 'Speed Run', 'Intervals', 'Tempo Run'].includes(x.session.type)
+    sessions = sessions.map(x => ['5K Time Trial', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run'].includes(x.session.type)
       ? { ...x, session: { ...x.session, type: 'Easy Run', intensity: 'easy', swappedFrom: x.session.type, swapWhy: shortSleep != null ? 'short sleep' : lowRec ? 'low recovery' : 'shift day' } }
       : /Heavy/.test(x.session.type) ? { ...x, session: { ...x.session, lighter: true } } : x);
   }
@@ -5849,7 +5849,7 @@ function _autoPlanDay(ds, opts = {}) {
   // 16:30, everything else by 18:30. A hard session with no slot before 16:30
   // becomes its easy version by 18:30 instead.
   const HARD_BY = 16 * 60 + 30, TRAIN_BY = 18 * 60 + 30;
-  const isHardSess = sess => ['5K Time Trial', 'Bench 1RM test', 'Speed Run', 'Intervals', 'Tempo Run', 'Long Run'].includes(sess.type) || (/Heavy/.test(sess.type) && !sess.lighter) || sess.single != null;
+  const isHardSess = sess => ['5K Time Trial', 'Bench 1RM test', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run', 'Long Run'].includes(sess.type) || (/Heavy/.test(sess.type) && !sess.lighter) || sess.single != null;
   const easyVersion = sess => sess.tag === 'run' ? { ...sess, type: 'Easy Run', intensity: 'easy', swappedFrom: sess.type, lateSwap: true } : { ...sess, lighter: true, lateSwap: true };
   const before = (lim, len, pickFn) => c => { const ok = c.filter(([st]) => st + len <= lim); return ok.length ? pickFn(ok) : null; };
   let runEnd = 0;
@@ -6402,7 +6402,7 @@ function getClashes(ds) {
   const len = longest ? longest.e - longest.s : 0;
   const early = evs.find(e => (e.kind === 'shift' || e.kind === 'placement') && e.s < 8 * 60);
   sessions.forEach(({ slot, session }) => {
-    const hard = session.intensity === 'hard' || ['Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Legs (Heavy)'].includes(session.type);
+    const hard = session.intensity === 'hard' || ['Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run', 'Legs (Heavy)'].includes(session.type);
     if (longest && len >= 12 * 60) out.push({ slot, session, why: `${_hm(longest.s)}–${_hm(longest.e)} shift (${_fmtHrs(len)}) — move or drop ${session.type}` });
     else if (longest && len >= 8 * 60 && hard) out.push({ slot, session, why: `${_fmtHrs(len)} shift (${_hm(longest.s)}–${_hm(longest.e)}) — swap ${session.type} to an easier day` });
     else if (early && slot === 'am') out.push({ slot, session, why: `${early.title.split(' - ')[0]} starts ${_hm(early.s)} — AM ${session.type} would need to be before 06:30` });
@@ -8881,8 +8881,8 @@ function _getTemplateDayBase(dateOrStr) {
 // over 6h — avoiding hard runs on back-to-back days and heavy legs the day before
 // a speed session. A hard run can bump that day's easy run. Days you've edited
 // by hand, and past days, are left alone.
-const SESSION_IMPORTANCE = ['5K Time Trial', 'Bench 1RM test', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Legs (Heavy)', 'Push', 'Pull', 'Upper', 'Legs (Lighter)', 'Easy Run'];
-const _HARD_RUNS = ['5K Time Trial', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run'];
+const SESSION_IMPORTANCE = ['5K Time Trial', 'Bench 1RM test', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run', 'Legs (Heavy)', 'Push', 'Pull', 'Upper', 'Legs (Lighter)', 'Easy Run'];
+const _HARD_RUNS = ['5K Time Trial', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run'];
 const _sessImp = s => { const i = SESSION_IMPORTANCE.indexOf(s.type); return i < 0 ? 5 : i; };
 const _isGym = s => ['upper', 'lower'].includes(s.tag) || /Push|Pull|Legs/.test(s.type);
 const _isEasyish = s => s.type === 'Easy Run' || /Lighter/.test(s.type);
@@ -8967,6 +8967,7 @@ const SESSION_COACH_NOTES = {
   'Easy Run':     'Zone 1-2 effort — builds aerobic base and aids recovery between harder sessions. Resist the urge to push pace.',
   'Intervals':    'Short, hard efforts with recovery between reps — raises VO2 max and running economy.',
   'Tempo Run':    "Sustained \"comfortably hard\" pace near lactate threshold — trains your body to clear lactate faster.",
+  'Threshold Run': "Repeats at lactate-threshold pace with short jogs between — more time at threshold than one continuous tempo, with less fatigue.",
   'Long Run':     'Longest run of the week at an easy, conversational pace — builds endurance, fat-burning efficiency and durability.',
   'Push':         'Chest, shoulders, triceps — progressive overload here drives upper-body pushing strength.',
   'Pull':         'Back, biceps, rear delts — balances the pushing work and supports posture and pulling power.',
@@ -9141,6 +9142,12 @@ const RUN_WORKOUTS = {
     { title: '4 × 2 km tempo', steps: t => [_wu(t), ['4 × 2 km, 90 s jog between', `${_paceRange(t.T)} (≈ ${_repTime(t.T, 2000)} each)`], _cd(t)] },
     { title: '5 × 1.6 km cruise intervals', steps: t => [_wu(t), ['5 × 1.6 km, 1 min jog between', `${_paceRange(t.T)} (≈ ${_repTime(t.T, 1600)} each)`], _cd(t)] },
   ],
+  'Threshold Run': [
+    { title: '5 × 1 km threshold', steps: t => [_wu(t), ['5 × 1 km, 1 min jog between', `${_paceRange(t.T)} (≈ ${_repTime(t.T, 1000)} each)`], _cd(t)] },
+    { title: '3 × 2 km threshold', steps: t => [_wu(t), ['3 × 2 km, 2 min jog between', `${_paceRange(t.T)} (≈ ${_repTime(t.T, 2000)} each)`], _cd(t)] },
+    { title: '4 × 6 min threshold', steps: t => [_wu(t), ['4 × 6 min, 90 s jog between', _paceRange(t.T)], _cd(t)] },
+    { title: '2 × 3 km threshold', steps: t => [_wu(t), ['2 × 3 km, 2 min jog between', `${_paceRange(t.T)} (≈ ${_repTime(t.T, 3000)} each)`], _cd(t)] },
+  ],
   'Long Run': [
     { title: '12 km easy', steps: t => [['12 km continuous', `HR under ${t.z2Max} bpm (Z1–2)`]] },
     { title: '14 km easy', steps: t => [['14 km continuous', `HR under ${t.z2Max} bpm (Z1–2)`]] },
@@ -9172,6 +9179,7 @@ const SHOE_FOR_RUN = {
   'Easy Run':  { shoe: 'ghost',     why: 'everyday easy miles' },
   'Long Run':  { shoe: 'superblast', why: 'lighter and bouncier for the distance' },
   'Tempo Run': { shoe: 'superblast', why: 'light and responsive at threshold pace' },
+  'Threshold Run': { shoe: 'superblast', why: 'light and responsive at threshold pace' },
   '5K Time Trial': { shoe: 'takumi', why: 'racing flat for a flat-out 5K' },
   'Intervals': { shoe: 'takumi', why: 'racing flat for fast reps' },
   'Speed Run': { shoe: 'takumi', why: 'racing flat for fast reps' },
@@ -9187,6 +9195,7 @@ const RUN_WORKOUT_KM = {
   'Easy Run': { '5 km easy': 5, '6 km easy + strides': 6.5, '40 min easy': 7, '5 km easy, hilly or off-road': 5 },
   'Intervals': { '6 × 800 m': 10, '5 × 1 km': 10.2, '4 × 1200 m': 9.8, 'Pyramid 400–800–1200–800–400': 8.5 },
   'Tempo Run': { '3 × 10 min tempo': 11.4, '20 min continuous tempo': 8.3, '2 × 15 min tempo': 11.2, '4 × 2 km tempo': 12.3, '5 × 1.6 km cruise intervals': 12.2 },
+  'Threshold Run': { '5 × 1 km threshold': 9.2, '3 × 2 km threshold': 10.2, '4 × 6 min threshold': 10, '2 × 3 km threshold': 9.9 },
   'Long Run': { '12 km easy': 12, '14 km easy': 14, '14 km, last 3 km at half-marathon pace': 14, '16 km easy': 16 },
   'Speed Run': { '6 × 800 m': 10, '10 × 200 m': 7.5, '5 × 1 km': 10.2, '6 × 400 m': 7.9, '4 × 1200 m': 9.8, '8 × 30 s hill sprints': 5 },
 };
@@ -9530,7 +9539,7 @@ function renderTrainingTodo() {
     swapHtml = `<div style="background:var(--surface-hover,#FBF1E7);border-radius:8px;padding:6px 10px;margin:4px 0;font-size:11px;color:#7A6656;line-height:1.5;display:flex;flex-wrap:wrap;gap:6px;align-items:center">⚡ <b>Go easier:</b> ${parts.join(' · ')}</div>`;
   }
   // Hard run days: fuel them, and take the calorie deficit on easy days instead.
-  const HARD_RUNS = ['5K Time Trial', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run'];
+  const HARD_RUNS = ['5K Time Trial', 'Long Run', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run'];
   const hardRun = sessions.find(({ session }) => HARD_RUNS.includes(session.type));
   const fuelHtml = hardRun
     ? `<div style="background:#FFF7E6;border-radius:8px;padding:5px 10px;margin:4px 0 0;font-size:11px;color:#7A5A1E;line-height:1.4" title="Carbs before, protein after; make the deficit on easy days instead.">🍝 <b>${escHtml(hardRun.session.type)} day — fuel it:</b> eat up to ${typeof NUTRITION_GOALS !== 'undefined' ? NUTRITION_GOALS.calories.toLocaleString() : ''} kcal, deficit on easy days.</div>`
@@ -9723,10 +9732,10 @@ function renderTrainingCalendar(acts) {
 // warm-up / main / cool-down for quality sessions, so the weekly total includes
 // the extra running around a time trial or reps. Edits are per run ('run_km_edits',
 // keyed "date|slot") and also feed plannedRunKm (day plan, walking-pad top-ups).
-const QUALITY_RUNS = ['5K Time Trial', 'Speed Run', 'Intervals', 'Tempo Run'];
+const QUALITY_RUNS = ['5K Time Trial', 'Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run'];
 const RUN_WU_CD_DEFAULT = { wu: 2, cd: 2 }; // ~10–15 min warm-up + strides, ~10 min cool-down
 function _runEdits() { try { return JSON.parse(localStorage.getItem('run_km_edits')) || {}; } catch { return {}; } }
-function _isRunSession(s) { return !!s && (s.tag === 'run' || /\bRun\b|Time Trial|Intervals|Tempo/.test(s.type || '')); }
+function _isRunSession(s) { return !!s && (s.tag === 'run' || /\bRun\b|Time Trial|Intervals|Tempo|Threshold/.test(s.type || '')); }
 // Distance parts for one run: { wu, main, cd, total, src }
 function runKmParts(ds, slot, s, ignoreEdits) {
   const ed = ignoreEdits ? null : _runEdits()[ds + '|' + slot];
@@ -9875,7 +9884,7 @@ function renderPlannedRuns(rows) {
 // ── Session tap popover — cascading multi-step ───────────────────────────────
 const VARIANTS = {
   gym:  ['1RM Bench 🏋️', 'Upper 💪', 'Lower 💪', 'Push 💪', 'Pull 💪'],
-  run:  ['5K Time Trial 🏁', 'Speed Run 🏃', 'Intervals 🏃', 'Tempo Run 🏃', 'Long Run 🏃', 'Easy Run 🏃'],
+  run:  ['5K Time Trial 🏁', 'Speed Run 🏃', 'Intervals 🏃', 'Tempo Run 🏃', 'Threshold Run 🏃', 'Long Run 🏃', 'Easy Run 🏃'],
   bike: ['Speed Ride 🚴', 'Long Ride 🚴', 'Easy Ride 🚴'],
   swim: ['Long Swim 🏊', 'Easy Swim 🏊'],
 };
@@ -16065,7 +16074,7 @@ function lfAdjustSessions(ds, sessions) {
   if (!st) return { sessions, paused: [] };
   if (st.type === 'sick' || st.type === 'injured') return { sessions: [], paused: sessions };
   if (st.type === 'travel') return { sessions: sessions.filter(x => x.session.tag === 'run'), paused: sessions.filter(x => x.session.tag !== 'run') };
-  if (st.type === 'exam') return { sessions: sessions.map(x => ['Speed Run', 'Intervals', 'Tempo Run', 'Long Run'].includes(x.session.type) ? { ...x, session: { ...x.session, type: 'Easy Run', intensity: 'easy', swappedFrom: x.session.type } } : /Heavy/.test(x.session.type) ? { ...x, session: { ...x.session, lighter: true } } : x), paused: [] };
+  if (st.type === 'exam') return { sessions: sessions.map(x => ['Speed Run', 'Intervals', 'Tempo Run', 'Threshold Run', 'Long Run'].includes(x.session.type) ? { ...x, session: { ...x.session, type: 'Easy Run', intensity: 'easy', swappedFrom: x.session.type } } : /Heavy/.test(x.session.type) ? { ...x, session: { ...x.session, lighter: true } } : x), paused: [] };
   return { sessions, paused: [] };
 }
 // Streaks: a paused day (sick, injured, travelling) doesn't break a streak.
@@ -19150,7 +19159,7 @@ Wardrobe: ${JSON.stringify(list)}`;
     const usedFor = id => {
       const key = SHOE_KEY_BY_ID[id];
       if (!key) return id === 'shoe-adiospro4' ? 'Races' : '';
-      const runs = Object.entries(typeof SHOE_FOR_RUN !== 'undefined' ? SHOE_FOR_RUN : {}).filter(([, v]) => v.shoe === key).map(([t]) => ({ 'Easy Run': 'Easy runs', 'Long Run': 'Long runs', 'Tempo Run': 'Tempo', 'Intervals': 'Speed / intervals', 'Speed Run': 'Speed / intervals' }[t] || t));
+      const runs = Object.entries(typeof SHOE_FOR_RUN !== 'undefined' ? SHOE_FOR_RUN : {}).filter(([, v]) => v.shoe === key).map(([t]) => ({ 'Easy Run': 'Easy runs', 'Long Run': 'Long runs', 'Tempo Run': 'Tempo', 'Threshold Run': 'Threshold', 'Intervals': 'Speed / intervals', 'Speed Run': 'Speed / intervals' }[t] || t));
       return [...new Set(runs)].join(', ');
     };
     el.innerHTML = shoes.length ? shoes.map(it => `<button class="wd-item" onclick="wdOpenItem('${it.id}')">${photoHtml(it)}<div class="wd-item-body"><div class="wd-item-name">${esc(it.name)}</div>
