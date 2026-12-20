@@ -7570,7 +7570,7 @@ function ukmlaBuildPlan() {
   // back in the queue with just its unticked topics, ahead of new systems.
   _ukDoneText = new Set();
   Object.keys(prog).forEach(ds => {
-    const day = snap[ds]; if (!day || ds < UKMLA_PLAN_START) return;
+    const day = snap[ds]; if (!day || ds < UKMLA_PLAN_START || ds >= todayStr) return; // only earlier days — today's own ticks must never trim today's list
     const items = ukmlaFlatItems(day);
     (prog[ds] || []).forEach((v, i) => { if (v && items[i]) _ukDoneText.add(items[i]); });
   });
@@ -7601,7 +7601,8 @@ function ukmlaBuildPlan() {
   const assign = {};
   let q1 = blocks1.slice(), q2 = blocks2.slice();
   // weakest systems first (said 19 Dec): paeds, O&G, neurology, derm, rheumatology
-  q1 = [...UKMLA_PRIORITY.map(id => q1.find(b => b.id === id)).filter(Boolean), ...q1.filter(b => !UKMLA_PRIORITY.includes(b.id))];
+  let _prioDone = false; // applied from 19 Dec only, so earlier days keep the order they were done in
+  const _prio = () => { _prioDone = true; q1 = [...UKMLA_PRIORITY.map(id => q1.find(b => b.id === id)).filter(Boolean), ...q1.filter(b => !UKMLA_PRIORITY.includes(b.id))]; };
   // Phase 1 (to the OSCE): one system a day so OSCE stations get the bulk of
   // the time; spare days become OSCE practice days.
   const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_DATE);
@@ -7609,6 +7610,7 @@ function ukmlaBuildPlan() {
   // one covered at least 3 days before, so recaps are spaced.
   const coveredAt = {};
   pre.forEach((ds, i) => {
+    if (!_prioDone && ds >= '2026-12-19') _prio();
     const nbs = q1.splice(0, ds >= UKMLA_TWO_A_DAY_FROM && !isShort(ds) ? 2 : 1);
     nbs.forEach(b => { coveredAt[b.id] = i; });
     const nb = nbs.length ? nbs : null;
@@ -7837,6 +7839,10 @@ function saveUkmlaProgress(progress) {
 function toggleUkmlaItem(date, idx) {
   const progress = getUkmlaProgress();
   const arr = (progress[date] || []).slice();
+  // freeze this day's list the moment you tick it, so a later rebuild (new day,
+  // plan change) can never re-map your ticks onto a different list
+  try { const snap = _ukmlaSnapshot(), day = UKMLA_REVISION_PLAN.find(d => d.date === date);
+    if (day && !snap[date]) { snap[date] = JSON.parse(JSON.stringify(day)); localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap)); if (typeof syncPush === 'function') syncPush('ukmla_plan_snapshot', snap); } } catch {}
   arr[idx] = !arr[idx];
   progress[date] = arr;
   saveUkmlaProgress(progress);
@@ -8616,7 +8622,7 @@ function ukmlaPastIncompleteByDay(progress, todayStr) {
         g.items.forEach(item => {
           const i = idx++;
           if (g.subject === UKMLA_ANKI_SUBJECT) return; // a missed evening Anki isn't caught up
-          if (g.subject && / — (High Yield|Also covered)$/.test(g.subject)) return; // missed first-pass topics are rescheduled in the plan itself
+          if (g.subject && / — (High Yield|Also covered)$/.test(g.subject) && (day.date < '2026-12-18' || _ukDoneText.has(item))) return; // (older first-pass misses were folded into the plan on 16 Dec)
           if (!arr[i] && !(typeof _revMovePending === 'function' && _revMovePending(day.date, i))) items.push({ idx: i, subject: g.subject, text: item });
         });
       });
