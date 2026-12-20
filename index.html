@@ -8762,6 +8762,19 @@ const TRAINING_TEMPLATE_BEFORE_2026_10_23 = [
   { day: 'Saturday',  am: { type: 'Long Run',   emoji: '🏃', tag: 'run',      intensity: 'moderate' }, pm: null,                                                                          eve: null },
   { day: 'Sunday',    am: { type: 'Bike/Swim',  emoji: '🚴', tag: 'bikeswim', intensity: 'moderate' }, pm: { type: 'Legs (Heavy)',  emoji: '💪', tag: 'lower',    intensity: 'hard' },     eve: null },
 ];
+// Half-marathon block (Swansea Half, Sun 21 Mar 2027): 12 weeks from Mon 28 Dec
+// 2026. Speed Tue and tempo Thu as the hard runs, long run Sat; heavy legs
+// after Tuesday's speed run, lighter legs Sun (48 h before the next speed run).
+const HM_BLOCK_START = '2026-12-28';
+const TRAINING_TEMPLATE_HM_BLOCK = [
+  { day: 'Monday',    am: { type: 'Easy Run',  emoji: '🏃', tag: 'run', intensity: 'easy' },     pm: { type: 'Push',           emoji: '💪', tag: 'upper', intensity: 'hard' },     eve: null },
+  { day: 'Tuesday',   am: { type: 'Speed Run', emoji: '🏃', tag: 'run', intensity: 'hard' },     pm: { type: 'Legs (Heavy)',   emoji: '💪', tag: 'lower', intensity: 'hard' },     eve: null },
+  { day: 'Wednesday', am: { type: 'Easy Run',  emoji: '🏃', tag: 'run', intensity: 'easy' },     pm: { type: 'Pull',           emoji: '💪', tag: 'upper', intensity: 'hard' },     eve: null },
+  { day: 'Thursday',  am: { type: 'Tempo Run', emoji: '🏃', tag: 'run', intensity: 'hard' },     pm: { type: 'Push',           emoji: '💪', tag: 'upper', intensity: 'hard' },     eve: null },
+  { day: 'Friday',    am: { type: 'Easy Run',  emoji: '🏃', tag: 'run', intensity: 'easy', optional: true }, pm: { type: 'Pull', emoji: '💪', tag: 'upper', intensity: 'hard' }, eve: null },
+  { day: 'Saturday',  am: { type: 'Long Run',  emoji: '🏃', tag: 'run', intensity: 'moderate' }, pm: null,                                                                         eve: null },
+  { day: 'Sunday',    am: { type: 'Easy Run',  emoji: '🏃', tag: 'run', intensity: 'easy' },     pm: { type: 'Legs (Lighter)', emoji: '💪', tag: 'lower', intensity: 'moderate' }, eve: null },
+];
 // The new week applies from this date; earlier dates keep the old template so
 // past days aren't retroactively marked as missed.
 const TEMPLATE_SWITCH_DATE = '2026-10-23';
@@ -8841,7 +8854,7 @@ function getRawTemplateDay(dateOrStr) {
   const ds = d.toLocaleDateString('en-CA');
   const dated = getDatedPlanDay(ds);
   if (dated) return dated;
-  const t = ds < TEMPLATE_SWITCH_DATE ? TRAINING_TEMPLATE_BEFORE_2026_10_23 : TRAINING_TEMPLATE;
+  const t = ds < TEMPLATE_SWITCH_DATE ? TRAINING_TEMPLATE_BEFORE_2026_10_23 : ds >= HM_BLOCK_START ? TRAINING_TEMPLATE_HM_BLOCK : TRAINING_TEMPLATE;
   return t[(d.getDay() + 6) % 7];
 }
 // Effective day: the template, rearranged around shifts in the calendar
