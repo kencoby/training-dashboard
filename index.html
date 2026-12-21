@@ -1618,7 +1618,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 <!-- UKMLA REVISION PLAN -->
 <div class="section">
 <h2>📖 UKMLA Revision Plan</h2>
-<div class="sub" style="margin-bottom:12px">AKT: Monday 18 Jan 2027. Every condition in the GMC MLA content map (Sept 2026) gets one pass by early January, high-yield conditions first each day, then a second pass of the high-yield ones. Long shifts in your calendar move the days along; shorter shifts are light days. Tap a day to expand it, then tick off each condition as you go.</div>
+<div class="sub" style="margin-bottom:12px">OSCE: Tue 19 – Thu 21 Jan 2027 (all three days) · AKT: 2–3 Feb 2027. Every condition in the GMC MLA content map (Sept 2026) gets one pass by early January, high-yield conditions first each day, then a second pass of the high-yield ones. Long shifts in your calendar move the days along; shorter shifts are light days. Tap a day to expand it, then tick off each condition as you go.</div>
 <div id="ukmla-summary" style="margin-bottom:14px"></div>
 <div id="ukmla-scores" style="display:none"></div>
 <div id="ukmla-catchup" style="margin-bottom:14px"></div>
@@ -7402,8 +7402,15 @@ const UKMLA_BLOCKS = [
 // 'ukmla_plan_snapshot' so a new shift only moves days that haven't happened.
 const UKMLA_EXAM_DATE = '2027-02-02'; // AKT papers 2 and 3 Feb 2027
 const UKMLA_AKT_DAY2 = '2027-02-03';
-const UKMLA_OSCE_DATE = '2027-01-18'; // OSCE first: OSCE-weighted revision until then, AKT-only after
-const UKMLA_OSCE_MOCK = '2027-01-16', UKMLA_OSCE_EVE = '2027-01-17', UKMLA_AKT_EVE = '2027-02-01';
+const UKMLA_OSCE_DATE = '2027-01-19'; // OSCE first: OSCE-weighted revision until then, AKT-only after
+// OSCE runs over three days (Swansea timetables): Phil's slots
+const UKMLA_OSCE_DAYS = {
+  '2027-01-19': 'Day 1 · Group 4, Station E4 · arrive 12:45, OSCE 15:30–16:58',
+  '2027-01-20': 'Day 2 · Group 3, Station F5 · arrive 12:45, OSCE 13:30–15:08',
+  '2027-01-21': 'Day 3 · Group 4, Station A7 · arrive 12:45, OSCE 15:30–16:58',
+};
+const UKMLA_OSCE_LAST = '2027-01-21';
+const UKMLA_OSCE_MOCK = '2027-01-16', UKMLA_OSCE_EVE = '2027-01-18', UKMLA_AKT_EVE = '2027-02-01';
 const UKMLA_PLAN_START = '2026-12-03'; // restarted 2 Dec 2026 to begin Thu 3 Dec — covers every block again from scratch
 const UKMLA_PLAN_HISTORY_END = UKMLA_PLAN_START; // older plan days stay as they were
 function _ukmlaSnapshot() { try { return JSON.parse(localStorage.getItem('ukmla_plan_snapshot') || '{}') || {}; } catch { return {}; } }
@@ -7562,7 +7569,7 @@ function ukmlaBuildPlan() {
   });
   kinds[UKMLA_OSCE_MOCK] = { kind: 'osceMock' };
   kinds[UKMLA_OSCE_EVE] = { kind: 'osceEve' };
-  kinds[UKMLA_OSCE_DATE] = { kind: 'osceExam' };
+  Object.keys(UKMLA_OSCE_DAYS).forEach(ds => { kinds[ds] = { kind: 'osceExam', why: UKMLA_OSCE_DAYS[ds] }; });
   kinds[UKMLA_AKT_EVE] = { kind: 'eve' };
   // frozen days keep what they were; note the blocks they used. Missed topics
   // come back: a first-pass block from an earlier day only counts as covered
@@ -7605,7 +7612,7 @@ function ukmlaBuildPlan() {
   const _prio = () => { _prioDone = true; q1 = [...UKMLA_PRIORITY.map(id => q1.find(b => b.id === id)).filter(Boolean), ...q1.filter(b => !UKMLA_PRIORITY.includes(b.id))]; };
   // Phase 1 (to the OSCE): one system a day so OSCE stations get the bulk of
   // the time; spare days become OSCE practice days.
-  const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_DATE);
+  const pre = useDays.filter(ds => ds < UKMLA_OSCE_DATE), post = useDays.filter(ds => ds > UKMLA_OSCE_LAST);
   // Each day also recaps one earlier system (high-yield + mixed): the earliest
   // one covered at least 3 days before, so recaps are spaced.
   const coveredAt = {};
@@ -7648,7 +7655,7 @@ function ukmlaBuildPlan() {
     if (k.kind === 'light') return out.push(_ukDay(ds, `Light day — ${k.why}`, [{ subject: null, items: ['30 mixed Passmedicine questions on recent topics + Anki reviews'] }]));
     if (k.kind === 'osceMock') return out.push(_ukDay(ds, 'OSCE mock circuit', [{ subject: 'OSCE', items: ['Timed mock circuit: 10+ stations across systems (history, examination, communication, skills)', 'Re-run the stations you found weakest'] }]));
     if (k.kind === 'osceEve') return out.push(_ukDay(ds, 'OSCE eve — light recap', [{ subject: 'OSCE', items: ['Run through examination routines once, out loud', 'Early night: pack ID, stethoscope, pen torch; check venue and time'] }]));
-    if (k.kind === 'osceExam') return out.push(_ukDay(ds, 'UKMLA OSCE — exam day', [{ subject: null, items: ['UKMLA OSCE'] }]));
+    if (k.kind === 'osceExam') return out.push(_ukDay(ds, `UKMLA OSCE — ${k.why}`, [{ subject: null, items: [ds < UKMLA_OSCE_LAST ? 'Morning: light run-through of examination routines out loud (no new topics)' : 'Morning: light run-through, then eat before you leave', `UKMLA OSCE (${k.why.split(' · ')[0]})`] }]));
     if (k.kind === 'eve') return out.push(_ukDay(ds, 'AKT eve — light recap', [{ subject: 'Recap', items: ['Skim your high-yield notes and flagged Anki cards', 'Early night: pack ID, check exam venue and time'] }]));
     if (ds === recapDay) return out.push(_ukDay(ds, 'Weak areas recap', [{ subject: 'Recap', items: ['Re-do incorrect Passmedicine questions from the last 2 weeks', 'Review your lowest-scoring systems'] }, { subject: null, items: ['Mixed Passmedicine set + Anki reviews'] }]));
     const a = assign[ds];
@@ -8180,7 +8187,7 @@ const OSCE_FOR_SYSTEM = {
   'Ethics & law': ['gen:Communication and ethics'],
   'Prescribing, perioperative & palliative': ['surg', 'gen:Prescribing and documentation', 'gen:End of life']
 };
-const OSCE_PER_DAY = 8; // OSCE-weighted until the OSCE on 18 Jan 2027
+const OSCE_PER_DAY = 8; // OSCE-weighted until the OSCE (19–21 Jan 2027)
 function _osceStationsFor(spec) {
   const [sys, grp] = spec.split(':');
   const list = OSCE_ITEMS.filter(i => i.sys === sys && i.g !== 'Conditions' && (!grp || i.g === grp) && !/^Any condition/.test(i.text));
@@ -8761,7 +8768,7 @@ renderUkmlaCompleted();
 // 2026-09-26. REV_EXAM is the one piece still genuinely used, by the exam
 // countdown chip below.
 // 23 Nov is the UKMLA *mock* AKT; the full UKMLA + OSCE plan starts in December.
-const REV_EXAM = new Date('2027-02-02T00:00:00'); // UKMLA AKT (OSCE is 18 Jan 2027: UKMLA_OSCE_DATE)
+const REV_EXAM = new Date('2027-02-02T00:00:00'); // UKMLA AKT (OSCE 19–21 Jan 2027: UKMLA_OSCE_DAYS)
 
 // ── Training Calendar ───────────────────────────────────────────────────────
 // Standard week (agreed Oct 2026): one speed/interval run (Mon) and one
