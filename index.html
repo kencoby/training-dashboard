@@ -4155,7 +4155,7 @@ const _ALL_DAILY_HABITS = [
   { id: 'h-passmed-50',      label: '25+ Passmed questions', auto: 'passmed-score', group: 'Revision' },
   { id: 'h-anki-100',        label: '100 Anki',              group: 'Revision' },
   { id: 'h-osce-2',          label: 'OSCE revision',         group: 'Revision' },
-  { id: 'h-mobility',  label: 'Mobility (yoga, pilates, stretching, physio)', group: 'Wellness' },
+  { id: 'h-mobility',  label: 'Mobility (yoga, pilates, stretching, physio)', auto: 'mobility', group: 'Wellness' },
   { id: 'h-read',      label: 'Read',      group: 'Wellness' },
   { id: 'h-water-3l',  label: '3L water',  group: 'Wellness' },
   { id: 'h-skincare-am', label: 'Skin care AM', group: 'Personal care' },
@@ -4303,7 +4303,20 @@ function getAutoHabitStateOnDate(dateStr) {
     'h-protein':  proteinMet,
     'h-top-priority': topDone,
     'h-sauna': getSaunaLog().some(x => x.date === dateStr),
+    'h-mobility': _mobilityDone(dateStr, actsOnDate),
   };
+}
+// Mobility: a Strava yoga/pilates activity (or one named stretch/mobility/physio),
+// or a calendar event like that which has already finished. Manual ticks still count.
+const MOBILITY_RE = /yoga|pilates|stretch|mobility|physio|foam roll/i;
+function _mobilityDone(dateStr, acts) {
+  if ((acts || []).some(a => ['Yoga', 'Pilates'].includes(a.sport_type) || MOBILITY_RE.test(a.name || ''))) return true;
+  try {
+    const now = new Date(), today = now.toLocaleDateString('en-CA'), hm = now.toTimeString().slice(0, 5);
+    let hidden = []; try { hidden = (JSON.parse(localStorage.getItem('plan_hidden')) || {})[dateStr] || []; } catch {} // events removed from the day plan = didn't go
+    return (_liveCal || []).some(e => e.date === dateStr && MOBILITY_RE.test(e.title || '') && !hidden.includes('ev:' + e.title)
+      && (dateStr < today || (dateStr === today && !e.allDay && e.end && e.end <= hm)));
+  } catch { return false; }
 }
 // ── Sauna log ('sauna_log', synced): [{ id, date, min, temp }] ───────────────
 function getSaunaLog() { try { return JSON.parse(localStorage.getItem('sauna_log')) || []; } catch { return []; } }
