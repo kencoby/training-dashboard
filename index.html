@@ -7611,7 +7611,12 @@ function ukmlaBuildPlan() {
   const coveredAt = {};
   pre.forEach((ds, i) => {
     if (!_prioDone && ds >= '2026-12-19') _prio();
-    const nbs = q1.splice(0, ds >= UKMLA_TWO_A_DAY_FROM && !isShort(ds) ? 2 : 1);
+    // a block that's only partly left (missed topics coming back) counts as the
+    // fraction still to do, so a few leftovers don't use up a whole system slot
+    const cap = ds >= UKMLA_TWO_A_DAY_FROM && !isShort(ds) ? 2 : 1;
+    const _w = b => { const left = b.items.filter(x => !_ukDoneText.has(x.replace(/^\*/, ''))).length; return b.items.length ? left / b.items.length : 1; };
+    const nbs = []; let load = 0;
+    while (q1.length && load < cap - 0.05 && (load === 0 || load + _w(q1[0]) <= cap + 0.35)) { load += _w(q1[0]); nbs.push(q1.shift()); }
     nbs.forEach(b => { coveredAt[b.id] = i; });
     const nb = nbs.length ? nbs : null;
     const ri = q2.findIndex(b => (used.has(b.id) && !(aheadAt[b.id] && (new Date(ds + 'T12:00:00') - new Date(aheadAt[b.id] + 'T12:00:00')) / 864e5 < 3)) || (coveredAt[b.id] != null && i - coveredAt[b.id] >= 3));
@@ -8613,6 +8618,7 @@ function renderUkmlaPlan() {
 // when the plan switched to whole subjects); older plan days are ignored.
 const UKMLA_CATCHUP_FROM = '2026-12-16'; // reset 16 Dec when missed topics were folded back into the plan; first-pass topics no longer listed here — they go back into the plan (see ukmlaBuildPlan)
 function ukmlaPastIncompleteByDay(progress, todayStr) {
+  let _todayItems = new Set(); try { const td = UKMLA_REVISION_PLAN.find(d => d.date === todayStr); if (td) _todayItems = new Set(ukmlaFlatItems(td)); } catch {}
   return UKMLA_REVISION_PLAN
     .filter(day => day.date < todayStr && day.date >= UKMLA_CATCHUP_FROM)
     .map(day => {
@@ -8623,7 +8629,7 @@ function ukmlaPastIncompleteByDay(progress, todayStr) {
         g.items.forEach(item => {
           const i = idx++;
           if (g.subject === UKMLA_ANKI_SUBJECT) return; // a missed evening Anki isn't caught up
-          if (g.subject && / — (High Yield|Also covered)$/.test(g.subject) && (day.date < '2026-12-18' || _ukDoneText.has(item))) return; // (older first-pass misses were folded into the plan on 16 Dec)
+          if (g.subject && / — (High Yield|Also covered)$/.test(g.subject) && (day.date < '2026-12-18' || _ukDoneText.has(item) || _todayItems.has(item))) return; // already back on today's list // (older first-pass misses were folded into the plan on 16 Dec)
           if (!arr[i] && !(typeof _revMovePending === 'function' && _revMovePending(day.date, i))) items.push({ idx: i, subject: g.subject, text: item });
         });
       });
