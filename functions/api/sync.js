@@ -38,7 +38,28 @@ function mergeDayReports(stored, incoming) {
   for (const [d, r] of Object.entries(incoming || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && r) out[d] = r;
   return Object.fromEntries(Object.keys(out).sort().slice(-10).map(d => [d, out[d]]));
 }
-const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily, day_reports: mergeDayReports };
+// ukmla_progress: { date: [ticks] } → dates sent replace those dates; dates not sent are kept
+// (so one device can't wipe another device's days).
+function mergeByDate(stored, incoming) {
+  const out = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? { ...stored } : {};
+  for (const [d, v] of Object.entries(incoming || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v != null) out[d] = v;
+  return out;
+}
+// ukmla_plan_snapshot: { date: day } → once a day's list is saved it can only be extended
+// (topics appended at the end), never swapped for a different list — ticks are stored by position.
+function _flat(day) { return (day && Array.isArray(day.groups) ? day.groups : []).flatMap(g => g && Array.isArray(g.items) ? g.items : []); }
+function mergeSnapshot(stored, incoming) {
+  const out = (stored && typeof stored === 'object' && !Array.isArray(stored)) ? { ...stored } : {};
+  for (const [d, v] of Object.entries(incoming || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !v) continue;
+    const old = out[d];
+    if (!old) { out[d] = v; continue; }
+    const a = _flat(old), b = _flat(v);
+    if (b.length >= a.length && a.every((x, i) => x === b[i])) out[d] = v; // same list, possibly extended
+  }
+  return out;
+}
+const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily, day_reports: mergeDayReports, ukmla_progress: mergeByDate, ukmla_plan_snapshot: mergeSnapshot };
 
 async function sbGetMany(env, keys) {
   const list = keys.map(k => `"${k.replace(/"/g, '')}"`).join(',');

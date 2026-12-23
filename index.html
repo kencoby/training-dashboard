@@ -7449,17 +7449,20 @@ let _ukDoneText = new Set();
 const UKMLA_ADD_TO_DAY = {
   '2026-12-21': [{ subject: 'Paediatrics — High Yield', items: ['Developmental milestones (gross motor, fine motor/ vision, speech/ hearing, social) and red flags'] }, { subject: 'Obstetrics & breast — High Yield', items: ['Normal labour: stages of labour, mechanism, monitoring (CTG, partogram)'] }],
   '2026-12-19': [{ subject: 'Paediatrics — High Yield', items: ['Childhood hip/ leg disorders (including Perthes disease, slipped upper femoral epiphyses, developmental dysplasia of the hip)'] }] };
-const UKMLA_MOVED_FROM = { '*Childhood hip/ leg disorders (including Perthes disease, slipped upper femoral epiphyses, developmental dysplasia of the hip)': '2026-12-20' }; // from Orthopaedics & trauma to Paediatrics
+const UKMLA_MOVED_FROM = { '*Developmental milestones (gross motor, fine motor/ vision, speech/ hearing, social) and red flags': '2026-12-22', '*Normal labour: stages of labour, mechanism, monitoring (CTG, partogram)': '2026-12-22', '*Childhood hip/ leg disorders (including Perthes disease, slipped upper femoral epiphyses, developmental dysplasia of the hip)': '2026-12-20' }; // from Orthopaedics & trauma to Paediatrics
 const _ukBlockDay = (ds, blocks) => {
   const groups = [];
   blocks.forEach(b => {
     const left = b.items.filter(x => !_ukDoneText.has(x.replace(/^\*/, '')) && !(UKMLA_MOVED_FROM[x] && ds < UKMLA_MOVED_FROM[x]));
     const hy = left.filter(x => x[0] === '*').map(x => x.slice(1)), rest = left.filter(x => x[0] !== '*');
-    if (hy.length) groups.push({ subject: `${b.system} — High Yield`, items: hy });
-    if (rest.length) groups.push({ subject: `${b.system} — Also covered`, items: rest });
+    // a few topics left over from an earlier day: no question set of their own
+    const lo = left.length < b.items.length / 2 ? { leftover: true } : {};
+    if (hy.length) groups.push({ subject: `${b.system} — High Yield`, items: hy, ...lo });
+    if (rest.length) groups.push({ subject: `${b.system} — Also covered`, items: rest, ...lo });
+    b._lo = !!lo.leftover;
   });
   groups.push({ subject: null, items: ['Mixed Passmedicine set + Anki reviews'] });
-  const label = blocks.map(b => b.system + (b.part ? ` (${b.part})` : '')).join(' + ');
+  const label = blocks.map(b => b.system + (b._lo ? ' (left over)' : b.part ? ` (${b.part})` : '')).join(' + ');
   return _ukDay(ds, label, groups, blocks.map(b => b.id));
 };
 const _ukSecondDay = (ds, blocks) => {
@@ -7482,7 +7485,7 @@ const _ukSecondDay = (ds, blocks) => {
     localStorage.setItem('ukmla_progress', JSON.stringify(prog));
     localStorage.setItem('ukmla_scores', JSON.stringify(scores));
     localStorage.setItem('ukmla_clean_2026_11_24', '1');
-    setTimeout(() => { try { syncPush('ukmla_progress', prog); syncPush('ukmla_scores', scores); } catch {} }, 3000);
+    setTimeout(() => { try { syncPush('ukmla_progress', prog, { merge: true }); syncPush('ukmla_scores', scores); } catch {} }, 3000);
   } catch {}
 })();
 // One-off (2 Dec 2026): plan restarted from 3 Dec — forget frozen days and ticks before then.
@@ -7496,7 +7499,7 @@ const _ukSecondDay = (ds, blocks) => {
     localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap));
     localStorage.setItem('ukmla_progress', JSON.stringify(prog));
     localStorage.setItem('ukmla_restart_2026_12_03', '1');
-    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap); syncPush('ukmla_progress', prog); } catch {} }, 3000);
+    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap, { merge: true }); syncPush('ukmla_progress', prog, { merge: true }); } catch {} }, 3000);
   } catch {}
 })();
 // One-off (29 Nov 2026): plan restarted — forget the frozen days of the 24 Nov plan.
@@ -7510,7 +7513,7 @@ const _ukSecondDay = (ds, blocks) => {
     localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap));
     localStorage.setItem('ukmla_progress', JSON.stringify(prog));
     localStorage.setItem('ukmla_restart_2026_11_29', '1');
-    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap); syncPush('ukmla_progress', prog); } catch {} }, 3000);
+    setTimeout(() => { try { syncPush('ukmla_plan_snapshot', snap, { merge: true }); syncPush('ukmla_progress', prog, { merge: true }); } catch {} }, 3000);
   } catch {}
 })();
 // Getting ahead: 'ukmla_ahead' = { extra: { date: [{ from, ids }] }, rest: { date: fromDate } }.
@@ -7615,7 +7618,8 @@ function ukmlaBuildPlan() {
   const blocks2 = UKMLA_BLOCKS.filter(b => !used.has('p2:' + b.id));
   // Revision days: full days take 2 systems (first pass) / 4 (high-yield second
   // pass); short-shift days take half that.
-  const fullDays = dates.filter(ds => !frozen(ds) && ['full', 'short'].includes(kinds[ds].kind));
+  // past days with no saved list are shown as missed and use up no topics (they're never re-created after the fact)
+  const fullDays = dates.filter(ds => !frozen(ds) && ds >= todayStr && ['full', 'short'].includes(kinds[ds].kind));
   const isShort = ds => kinds[ds].kind === 'short';
   const blocks3 = UKMLA_BLOCKS.filter(b => !used.has('p3:' + b.id));
   const split = (arr, n) => { const g = []; for (let i = 0; i < n; i++) { const part = arr.slice(Math.floor(i * arr.length / n), Math.floor((i + 1) * arr.length / n)); if (part.length) g.push(part); } return g; };
@@ -7665,6 +7669,7 @@ function ukmlaBuildPlan() {
   dates.forEach(ds => {
     if (frozen(ds)) { out.push(snap[ds]); return; }
     const k = kinds[ds];
+    if (ds < todayStr && ['full', 'short'].includes(k.kind)) return out.push(_ukDay(ds, 'No revision list saved for this day — its topics moved to later days', [{ subject: null, items: ['Nothing ticked'] }]));
     if (k.kind === 'ahead') return out.push(_ukDay(ds, `Rest day — you did this day's revision early (${new Date(k.from + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })})`, [{ subject: null, items: ['Rest — already covered', 'Anki reviews optional'] }]));
     if (k.kind === 'off') return out.push(_ukDay(ds, `${k.why} — off`, [{ subject: null, items: ['Day off'] }]));
     if (k.kind === 'shift') return out.push(_ukDay(ds, `${k.why} — no revision`, [{ subject: null, items: ['Anki reviews only if you have the energy'] }]));
@@ -7714,9 +7719,10 @@ function ukmlaBuildPlan() {
   UKMLA_RECAP_DATE = (out.find(d => d.label === 'Weak areas recap') || out[out.length - 2]).date;
   // freeze days that have happened (and today once something's ticked)
   const ns = { ...snap };
-  out.forEach(d => { if (d.date < todayStr || (d.date === todayStr && (prog[d.date] || []).some(Boolean))) ns[d.date] = d; });
+  // only today is ever newly frozen (once something's ticked); a past day is never saved after the fact
+  out.forEach(d => { if (d.date === todayStr && (prog[d.date] || []).some(Boolean) && !snap[d.date]) ns[d.date] = d; if (snap[d.date] && d.date <= todayStr && (prog[d.date] || []).some(Boolean)) ns[d.date] = d; });
   let calReady = false; try { calReady = _liveCal.length > 0; } catch {}
-  if (calReady && JSON.stringify(ns) !== JSON.stringify(snap)) { try { localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(ns)); if (typeof syncPush === 'function') syncPush('ukmla_plan_snapshot', ns); } catch {} }
+  if (calReady && JSON.stringify(ns) !== JSON.stringify(snap)) { try { localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(ns)); if (typeof syncPush === 'function') syncPush('ukmla_plan_snapshot', ns, { merge: true }); } catch {} }
   return out;
 }
 try { ukmlaBuildPlan(); } catch (e) { console.error('ukmlaBuildPlan', e); }
@@ -7753,7 +7759,7 @@ function _ukmlaSetItems(day) {
   if (day.date < UKMLA_QSPLIT_FROM) return [_ukmlaSetText(day)];
   const names = [], recaps = [];
   day.groups.forEach(g => {
-    if (g.extra || !g.subject || !/—\s*(High Yield|Also covered|Recap)/i.test(g.subject)) return;
+    if (g.extra || g.leftover || !g.subject || !/—\s*(High Yield|Also covered|Recap)/i.test(g.subject)) return;
     const n = g.subject.replace(/\s*—.*$/, '');
     const isRecap = /—\s*Recap/i.test(g.subject) && day.date >= UKMLA_TWO_A_DAY_FROM;
     if (n && n !== 'Recap' && !names.includes(n) && !recaps.includes(n)) (isRecap ? recaps : names).push(n);
@@ -7832,7 +7838,7 @@ function ukmlaFlatItems(day) {
     localStorage.setItem('ukmla_progress', JSON.stringify(prog));
     localStorage.setItem('ukmla_scores', '{}');
     localStorage.setItem('ukmla_restart_2026_10_26', '1');
-    setTimeout(() => { if (typeof syncPush === 'function') { syncPush('ukmla_progress', prog); syncPush('ukmla_scores', {}); } }, 3000);
+    setTimeout(() => { if (typeof syncPush === 'function') { syncPush('ukmla_progress', prog, { merge: true }); syncPush('ukmla_scores', {}); } }, 3000);
   } catch {}
 })();
 // Plan restarted again from Wed 4 Nov 2026 (14 first-pass days + 3 second-pass
@@ -7845,7 +7851,7 @@ function ukmlaFlatItems(day) {
     localStorage.setItem('ukmla_progress', JSON.stringify(prog));
     localStorage.setItem('ukmla_scores', '{}');
     localStorage.setItem('ukmla_restart_2026_11_04', '1');
-    setTimeout(() => { if (typeof syncPush === 'function') { syncPush('ukmla_progress', prog); syncPush('ukmla_scores', {}); } }, 3000);
+    setTimeout(() => { if (typeof syncPush === 'function') { syncPush('ukmla_progress', prog, { merge: true }); syncPush('ukmla_scores', {}); } }, 3000);
   } catch {}
 })();
 function getUkmlaProgress() {
@@ -7862,7 +7868,7 @@ function ukmlaTopicsDone(ds) {
 }
 function saveUkmlaProgress(progress) {
   localStorage.setItem('ukmla_progress', JSON.stringify(progress));
-  syncPush('ukmla_progress', progress);
+  syncPush('ukmla_progress', progress, { merge: true });
   try { recomputeAllStreaks(); renderHabits(); } catch {}
 }
 function toggleUkmlaItem(date, idx) {
@@ -7871,7 +7877,7 @@ function toggleUkmlaItem(date, idx) {
   // freeze this day's list the moment you tick it, so a later rebuild (new day,
   // plan change) can never re-map your ticks onto a different list
   try { const snap = _ukmlaSnapshot(), day = UKMLA_REVISION_PLAN.find(d => d.date === date);
-    if (day && !snap[date]) { snap[date] = JSON.parse(JSON.stringify(day)); localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap)); if (typeof syncPush === 'function') syncPush('ukmla_plan_snapshot', snap); } } catch {}
+    if (day && !snap[date]) { snap[date] = JSON.parse(JSON.stringify(day)); localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap)); if (typeof syncPush === 'function') syncPush('ukmla_plan_snapshot', snap, { merge: true }); } } catch {}
   arr[idx] = !arr[idx];
   progress[date] = arr;
   saveUkmlaProgress(progress);
@@ -8597,7 +8603,7 @@ function ukmlaAheadUndo(ds, k) {
     d.groups = d.groups.filter(g => !g.extra); d.ids = (d.ids || []).filter(id => !en.ids.includes(id));
     d.label = d.label.replace(/ \+ ahead: .*$/, '');
     if (a.extra[ds]) _ukAppendAhead(d, a.extra[ds]);
-    localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap)); try { syncPush('ukmla_plan_snapshot', snap); } catch {}
+    localStorage.setItem('ukmla_plan_snapshot', JSON.stringify(snap)); try { syncPush('ukmla_plan_snapshot', snap, { merge: true }); } catch {}
   }
   _ukmlaAheadRefresh();
 }
