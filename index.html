@@ -8690,12 +8690,18 @@ function renderUkmlaCatchup() {
     const m = text.match(/Passmedicine questions – (.+?)( \(recap\))?$/); if (m && !/^mixed/i.test(m[1])) return m[1];
     return 'Mixed / other';
   };
+  // revision systems and OSCE sections use different names — group related ones together
+  const FAM = { 'Gynaecology': 'Obstetrics & gynaecology', 'Obstetrics': 'Obstetrics & gynaecology', 'Obstetrics & breast': 'Obstetrics & gynaecology', 'Obstetrics and gynaecology': 'Obstetrics & gynaecology',
+    'Renal': 'Renal & urology', 'Urology & male GU': 'Renal & urology', 'Renal and urology': 'Renal & urology',
+    'Gastrointestinal': 'Gastrointestinal & liver', 'Liver, pancreas & biliary': 'Gastrointestinal & liver',
+    'Endocrinology': 'Endocrine', 'Rheumatology': 'Musculoskeletal', 'Orthopaedics & trauma': 'Musculoskeletal', 'Orthopaedics and rheumatology': 'Musculoskeletal', 'Psychiatry': 'Mental health' };
+  const fam = n => FAM[n] || n;
   const bySys = {};
   pending.forEach(({ day, items }) => items.forEach(it => {
-    const k = sysOf(it.subject, it.text);
+    const k = fam(sysOf(it.subject, it.text));
     (bySys[k] = bySys[k] || []).push({ ...it, date: day.date, kind: it.subject && /Recap/.test(it.subject) ? 'recap' : it.subject === UKMLA_Q_SUBJECT ? 'questions' : 'topic' });
   }));
-  oMissed.forEach(({ date, i }) => { (bySys[i.sysName] = bySys[i.sysName] || []).push({ osce: i, date, kind: 'osce' }); });
+  oMissed.forEach(({ date, i }) => { const k = fam(i.sysName); (bySys[k] = bySys[k] || []).push({ osce: i, date, kind: 'osce' }); });
   const topicBody = Object.keys(bySys).sort((a, b) => (a === 'Mixed / other') - (b === 'Mixed / other') || bySys[b].length - bySys[a].length || a.localeCompare(b)).map(sys => {
     const its = bySys[sys].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
     const rows = its.map(it => it.osce
