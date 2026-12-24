@@ -8681,7 +8681,33 @@ function renderUkmlaCatchup() {
   });
   const totalPending = pending.reduce((sum, d) => sum + d.items.length, 0) + oMissed.length;
   if (!totalPending) { el.innerHTML = ''; return; }
-  const body = pending.map(({ day, items }) => {
+  let view = 'date'; try { view = localStorage.getItem('ukmla_catchup_view') || 'date'; } catch {}
+  const vBtn = (v, label) => `<button onclick="event.stopPropagation();setUkmlaCatchupView('${v}')" style="font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;cursor:pointer;border:1px solid ${view === v ? '#7c3aed' : '#E8D9C8'};background:${view === v ? '#F3EEFF' : '#fff'};color:${view === v ? '#5b21b6' : '#7A6656'};font-weight:${view === v ? 700 : 500}">${label}</button>`;
+  const toggle = `<div style="display:flex;gap:6px;align-items:center;margin:2px 0 6px"><span style="font-size:11.5px;color:#A6937F">View:</span>${vBtn('date', 'By date')}${vBtn('topic', 'By topic')}</div>`;
+  // by topic: every missed item under its system, oldest first
+  const sysOf = (subject, text) => {
+    if (subject && subject !== UKMLA_Q_SUBJECT) return subject.replace(/\s*—.*$/, '');
+    const m = text.match(/Passmedicine questions – (.+?)( \(recap\))?$/); if (m && !/^mixed/i.test(m[1])) return m[1];
+    return 'Mixed / other';
+  };
+  const bySys = {};
+  pending.forEach(({ day, items }) => items.forEach(it => {
+    const k = sysOf(it.subject, it.text);
+    (bySys[k] = bySys[k] || []).push({ ...it, date: day.date, kind: it.subject && /Recap/.test(it.subject) ? 'recap' : it.subject === UKMLA_Q_SUBJECT ? 'questions' : 'topic' });
+  }));
+  oMissed.forEach(({ date, i }) => { (bySys[i.sysName] = bySys[i.sysName] || []).push({ osce: i, date, kind: 'osce' }); });
+  const topicBody = Object.keys(bySys).sort((a, b) => (a === 'Mixed / other') - (b === 'Mixed / other') || bySys[b].length - bySys[a].length || a.localeCompare(b)).map(sys => {
+    const its = bySys[sys].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    const rows = its.map(it => it.osce
+      ? `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+          <input type="checkbox" onchange="osceToggle(${JSON.stringify(it.osce.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+          <span>🩺 ${escHtml(it.osce.text)}${it.osce.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#A6937F;font-size:11px">· OSCE ${escHtml(it.osce.g)} · ${fmtDate(it.date)}</span></span></label>`
+      : `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+          <input type="checkbox" onchange="toggleUkmlaItem('${it.date}',${it.idx})" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+          <span>${escHtml(it.text)} <span style="color:#A6937F;font-size:11px">· ${it.kind === 'recap' ? 'recap · ' : ''}${fmtDate(it.date)}</span></span></label>`).join('');
+    return `<div style="margin-bottom:8px"><div style="font-size:12px;font-weight:700;color:#7A6656;margin:10px 0 2px">${escHtml(sys)} <span style="font-weight:500;color:#A6937F">· ${its.length}</span></div>${rows}</div>`;
+  }).join('');
+  const body = toggle + (view === 'topic' ? topicBody : pending.map(({ day, items }) => {
     let lastSubject;
     const rows = items.map(({ idx, subject, text }) => {
       let header = '';
@@ -8701,7 +8727,7 @@ function renderUkmlaCatchup() {
       <input type="checkbox" onchange="osceToggle(${JSON.stringify(i.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
       <span>${escHtml(i.text)}${i.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(i.sysName)} — ${escHtml(i.g)} · ${fmtDate(date)}</span></span></label>`).join('')}
     <div style="font-size:11px;color:#7A9AA6;margin-top:4px">Ticks here tick the OSCE checklist too (Medicine → OSCE).</div>
-  </div>` : '');
+  </div>` : ''));
   el.innerHTML = `<div class="accordion" id="acc-ukmla-catchup">
     <div class="accordion-header" onclick="toggleAccordion('ukmla-catchup')">
       <span class="accordion-title">⏳ Still to revise</span>
@@ -8710,6 +8736,12 @@ function renderUkmlaCatchup() {
     </div>
     <div class="accordion-body" id="ukmla-body-catchup">${body}</div>
   </div>`;
+}
+function setUkmlaCatchupView(v) {
+  try { localStorage.setItem('ukmla_catchup_view', v); } catch {}
+  const a = document.getElementById('acc-ukmla-catchup'), closed = a && a.classList.contains('closed');
+  renderUkmlaCatchup();
+  if (closed) document.getElementById('acc-ukmla-catchup')?.classList.add('closed');
 }
 function ukmlaCompletedByDay(progress) {
   return UKMLA_REVISION_PLAN
