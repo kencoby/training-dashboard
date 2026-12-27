@@ -657,6 +657,7 @@ html.glass [stroke="#EEEEF2"]{stroke:rgba(255,255,255,.12)!important}
 html.glass [style*="#F0E1D2"]{border-color:rgba(255,255,255,.09)!important}
 html.glass [style*="background:#F0E1D2"]{background:rgba(255,255,255,.09)!important}
 html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
+@media (max-width:640px){html.glass .ov-wk{grid-template-columns:1fr!important;gap:8px!important}html.glass .ov-wkd{display:grid!important;grid-template-columns:64px 1fr;grid-auto-flow:row;align-items:center;column-gap:10px}html.glass .ov-wkd>div:first-child{display:none!important}html.glass .ov-wkd>div:nth-child(2){grid-row:span 3}}
 </style>
 </head>
 <body>
@@ -17714,35 +17715,32 @@ function renderHomeOverview() {
         'Readiness from HRV, resting HR and sleep against your 30-day baselines').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
     }
   }
-  // 2. Last workout
-  try {
-    const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [], gym = Array.isArray(_plannerHevySessions) ? _plannerHevySessions : [];
-    const la = acts.filter(a => a.sport_type !== 'WeightTraining').sort((a, b) => (a.start_local || '') < (b.start_local || '') ? 1 : -1)[0];
-    const lg = [...gym].sort((a, b) => (a.date + (a.start || '')) < (b.date + (b.start || '')) ? 1 : -1)[0];
-    const useGym = lg && (!la || lg.date > (la.start_local || '').slice(0, 10));
-    const when = d => d === ds ? 'Today' : d === _ovDay(ds, -1) ? 'Yesterday' : pretty(d);
-    if (useGym) {
-      const vol = (lg.exercises || []).reduce((n, e) => n + (e.sets || []).reduce((m, x) => m + (x.weight || 0) * (x.reps || 0), 0), 0), nsets = (lg.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0);
-      cards.push(_ovCard('Last workout', when(lg.date), `<div class="ov-big">${Math.round(vol).toLocaleString()}<small>kg lifted</small></div>
-        <div class="ov-meta"><i>${escHtml(lg.title)} / ${lg.durationMin || '–'} min / ${nsets} sets</i></div>
-        <div class="ov-list">${(lg.exercises || []).slice(0, 6).map(e => { const top = (e.sets || []).reduce((m, x) => (x.weight || 0) > (m.weight || 0) ? x : m, {}); return `<div><span class="ov-dot" style="background:${e.verdict === 'progressed' ? '#4ADE80' : 'rgba(226,232,244,.45)'};flex-shrink:0"></span><span style="flex:1">${escHtml(e.title)}</span><span style="color:rgba(226,232,244,.6)">${(e.sets || []).length} × ${top.weight ? top.weight + ' kg' : 'bodyweight'}</span></div>`; }).join('')}</div>`, 'Hevy'));
-    } else if (la) {
-      const km = (la.summary.distance || 0) / 1000, min = (la.summary.moving_time || 0) / 60, pace = km ? la.summary.moving_time / km : null;
-      cards.push(_ovCard('Last workout', when((la.start_local || '').slice(0, 10)), `<div class="ov-big">${km.toFixed(1)}<small>km</small></div>
-        <div class="ov-meta"><i>${escHtml(la.name || la.sport_type)} / ${Math.round(min)} min${pace && la.sport_type === 'Run' ? ` / ${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, '0')} per km` : ''}${la.summary.avg_hr ? ` / ${Math.round(la.summary.avg_hr)} bpm average` : ''}</i></div>
-        <div style="font-size:11.5px;color:rgba(226,232,244,.55);margin-top:16px">Before that</div>
-        <div class="ov-list">${acts.filter(a => a !== la && a.sport_type !== 'WeightTraining').sort((a, b) => (a.start_local || '') < (b.start_local || '') ? 1 : -1).slice(0, 5).map(a => { const k = (a.summary.distance || 0) / 1000, p = k ? a.summary.moving_time / k : null; return `<div><span class="ov-dot" style="background:rgba(147,197,253,.8);flex-shrink:0"></span><span style="flex:1">${escHtml(a.name || a.sport_type)}</span><span style="color:rgba(226,232,244,.6);font-variant-numeric:tabular-nums">${when((a.start_local || '').slice(0, 10))} · ${k.toFixed(1)} km${p && a.sport_type === 'Run' ? ` · ${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}` : ''}</span></div>`; }).join('')}</div>`, 'Strava'));
-    }
-  } catch (e) { console.warn('ov last', e); }
-  // 3. This week (Mon–Sun km per day)
+  // 2. This week's training: each day's planned sessions (done / missed / to come) and km run
   try {
     const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [];
     const mon = (() => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); })();
-    const days = []; for (let i = 0; i < 7; i++) { const d = _ovDay(mon, i); const km = acts.filter(a => a.sport_type === 'Run' && (a.start_local || '').slice(0, 10) === d).reduce((n, a) => n + (a.summary.distance || 0) / 1000, 0); days.push({ l: new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'narrow' }), v: km, t: d, hl: d === ds }); }
-    let planned = []; try { planned = (buildDayReport(ds).training || {}).planned || []; } catch {}
-    cards.push(`<div class="ov-card s2">` + _ovCard('This week', `Week of ${pretty(mon)}`, `<div class="ov-big">${days.reduce((n, d) => n + d.v, 0).toFixed(1)}<small>km run</small></div>
-      <div class="ov-meta">${planned.length ? planned.map(p => `<i><span class="ov-dot" style="background:${p.done ? '#4ADE80' : 'rgba(255,255,255,.3)'}"></span>${escHtml(p.session)}</i>`).join('') : '<i>Rest day today</i>'}</div>
-      <div class="ov-chart" style="min-height:70px">${_ovBars(days, v => `${v.toFixed(1)} km`)}</div>`, 'Strava').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+    let nDone = 0, nPlan = 0, next = null; const days = [];
+    for (let i = 0; i < 7; i++) {
+      const d = _ovDay(mon, i);
+      const km = acts.filter(a => a.sport_type === 'Run' && (a.start_local || '').slice(0, 10) === d).reduce((n, a) => n + (a.summary.distance || 0) / 1000, 0);
+      let sess = []; try { const man = getManual(d); sess = getTodaysSessions(new Date(d + 'T12:00:00')).map(({ slot, session }) => ({ label: sessionDisplay(session).label, done: !!(man[slot] === 'done' || man[`${slot}_todo`] === true || sessionDone(session, acts, d)), skipped: man[slot] === 'skipped' })); } catch {}
+      sess = sess.filter(x => !/^rest/i.test(x.label));
+      sess.forEach(x => { if (!x.skipped) nPlan++; if (x.done) nDone++; if (!next && d >= ds && !x.done && !x.skipped) next = { d, label: x.label }; });
+      days.push({ d, km, sess });
+    }
+    const maxKm = Math.max(1, ...days.map(x => x.km)), weekKm = days.reduce((n, x) => n + x.km, 0);
+    const chip = (x, d) => { const st = x.done ? 'done' : x.skipped ? 'skip' : d < ds ? 'miss' : 'todo';
+      const bg = { done: 'rgba(74,222,128,.22)', skip: 'rgba(255,255,255,.04)', miss: 'rgba(248,113,113,.14)', todo: 'rgba(255,255,255,.06)' }[st];
+      const bd = { done: 'rgba(74,222,128,.5)', skip: 'rgba(255,255,255,.08)', miss: 'rgba(248,113,113,.35)', todo: 'rgba(255,255,255,.14)' }[st];
+      return `<div title="${escHtml(x.label)} · ${st === 'done' ? 'done' : st === 'skip' ? 'skipped' : st === 'miss' ? 'missed' : 'to come'}" style="font-size:10.5px;line-height:1.25;padding:4px 6px;border-radius:7px;background:${bg};border:1px solid ${bd};color:${st === 'skip' ? 'rgba(226,232,244,.4)' : 'rgba(236,240,248,.9)'};${st === 'skip' ? 'text-decoration:line-through;' : ''}overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(x.label.replace(/\s*[\u{1F300}-\u{1FAFF}\u2600-\u27BF]\uFE0F?/gu, ''))}</div>`; };
+    const nextTxt = next ? `Next up, ${next.d === ds ? 'today' : new Date(next.d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' })}: ${next.label.replace(/\s*[\u{1F300}-\u{1FAFF}\u2600-\u27BF]\uFE0F?/gu, '')}` : 'Week complete';
+    cards.push(_ovCard('This week', `<span class="ov-dot" style="background:#4ADE80"></span>${nDone} of ${nPlan} done`,
+      `<div class="ov-big">${weekKm.toFixed(1)}<small>km run</small></div><div class="ov-meta"><i>${escHtml(nextTxt)}</i></div>
+       <div class="ov-wk" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:14px;flex:1">${days.map(x => `<div class="ov-wkd" style="display:flex;flex-direction:column;gap:4px;min-width:0">
+          <div style="height:54px;display:flex;align-items:flex-end"><div class="b" style="width:100%;border-radius:5px 5px 2px 2px;height:${x.km ? Math.max(4, x.km / maxKm * 54) : 0}px;background:${x.d === ds ? 'linear-gradient(180deg,#93C5FD,#60A5FA)' : 'linear-gradient(180deg,rgba(129,140,248,.95),rgba(99,102,241,.55))'}" title="${x.km.toFixed(1)} km"></div></div>
+          <div style="font-size:10.5px;color:${x.d === ds ? '#F1F4FA' : 'rgba(226,232,244,.45)'};font-weight:${x.d === ds ? 700 : 500}">${new Date(x.d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' })}${x.km ? ` · ${x.km.toFixed(1)}` : ''}</div>
+          ${x.sess.map(z => chip(z, x.d)).join('') || '<div style="font-size:10.5px;color:rgba(226,232,244,.35)">Rest</div>'}</div>`).join('')}</div>`,
+      'Training plan + Strava'));
   } catch (e) { console.warn('ov week', e); }
   // 4. Exam countdown
   try {
@@ -17750,18 +17748,10 @@ function renderHomeOverview() {
     const next = osceIn >= 0 ? { n: osceIn, t: 'OSCE', d: `${pretty(UKMLA_OSCE_DATE)}–${pretty(UKMLA_OSCE_LAST)}` } : { n: aktIn, t: 'AKT', d: `${pretty(UKMLA_EXAM_DATE)}–${pretty(_ovDay(UKMLA_EXAM_DATE, 1))}` };
     let done = 0, total = 0; const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
     if (day) { const arr = getUkmlaProgress()[ds] || []; let i = 0; ukmlaGroups(day).forEach(g => g.items.forEach(() => { const t = !!arr[i++]; if (g.subject && g.subject !== UKMLA_Q_SUBJECT && g.subject !== UKMLA_ANKI_SUBJECT) { total++; if (t) done++; } })); }
-    cards.push(`<div class="ov-card s2">` + _ovCard('Exam countdown', next.t, `<div class="ov-big">${next.n}<small>days</small></div>
+    cards.push(`<div class="ov-card" style="grid-column:1/-1">` + _ovCard('Exam countdown', next.t, `<div class="ov-big">${next.n}<small>days</small></div>
       <div class="ov-meta"><i>UKMLA ${next.t} ${next.d}</i>${next.t === 'OSCE' && aktIn > 0 ? `<i>AKT in ${aktIn} days</i>` : ''}</div>
       ${total ? `<div class="ov-prog"><div style="width:${(done / total * 100).toFixed(0)}%"></div></div><div class="ov-meta"><i>Today: ${done} of ${total} topics</i></div>` : ''}`, 'Your UKMLA plan').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
   } catch (e) { console.warn('ov exam', e); }
-  // 5. Daily checklist (the habits you tick yourself)
-  try {
-    const log = getHabits(), auto = (() => { try { return getAutoHabitStateOnDate(ds) || {}; } catch { return {}; } })();
-    const hs = DAILY_HABITS.filter(h => !h.auto);
-    const n = hs.filter(h => log[h.id] || auto[h.id]).length;
-    cards.push(`<div class="ov-card s2">` + _ovCard('Daily checklist', `${n} of ${hs.length}`,
-      `<div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${hs.slice(0, 8).map(h => { const on = !!(log[h.id] || auto[h.id]); return `<div class="ov-check${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleHabit('${h.id}');renderHomeOverview()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHabit('${h.id}');renderHomeOverview()}"><i>${on ? '✓' : ''}</i>${escHtml(h.label.replace(/ \(.*\)$/, ''))}</div>`; }).join('')}</div>`, hs.length > 8 ? `${hs.length - 8} more in Habits` : 'Habits').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
-  } catch (e) { console.warn('ov checklist', e); }
   el.innerHTML = cards.join('');
   el.classList.toggle('ov-grow', first);
 }
