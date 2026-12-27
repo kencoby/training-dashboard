@@ -17748,9 +17748,7 @@ function renderHomeOverview() {
     const next = osceIn >= 0 ? { n: osceIn, t: 'OSCE', d: `${pretty(UKMLA_OSCE_DATE)}–${pretty(UKMLA_OSCE_LAST)}` } : { n: aktIn, t: 'AKT', d: `${pretty(UKMLA_EXAM_DATE)}–${pretty(_ovDay(UKMLA_EXAM_DATE, 1))}` };
     let done = 0, total = 0; const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
     if (day) { const arr = getUkmlaProgress()[ds] || []; let i = 0; ukmlaGroups(day).forEach(g => g.items.forEach(() => { const t = !!arr[i++]; if (g.subject && g.subject !== UKMLA_Q_SUBJECT && g.subject !== UKMLA_ANKI_SUBJECT) { total++; if (t) done++; } })); }
-    cards.push(`<div class="ov-card" style="grid-column:1/-1">` + _ovCard('Exam countdown', next.t, `<div class="ov-big">${next.n}<small>days</small></div>
-      <div class="ov-meta"><i>UKMLA ${next.t} ${next.d}</i>${next.t === 'OSCE' && aktIn > 0 ? `<i>AKT in ${aktIn} days</i>` : ''}</div>
-      ${total ? `<div class="ov-prog"><div style="width:${(done / total * 100).toFixed(0)}%"></div></div><div class="ov-meta"><i>Today: ${done} of ${total} topics</i></div>` : ''}`, 'Your UKMLA plan').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+    cards.push(_ovRunIn(ds, total ? `<div class="ov-prog" style="margin-top:14px"><div style="width:${(done / total * 100).toFixed(0)}%"></div></div><div class="ov-meta"><i>Today: ${done} of ${total} topics</i></div>` : ''));
   } catch (e) { console.warn('ov exam', e); }
   el.innerHTML = cards.join('');
   el.classList.toggle('ov-grow', first);
@@ -17909,9 +17907,8 @@ function renderTrainingOverview() {
 }
 
 // ── Medicine → UKMLA overview (the reel's season timeline, for your exams) ──
-function renderUkmlaOverview() {
-  const el = document.getElementById('ukmla-overview'); if (!el || !document.documentElement.classList.contains('glass')) return;
-  const ds = new Date().toLocaleDateString('en-CA'), cards = [];
+// Run-in timeline card, shared by Home and the UKMLA tab
+function _ovRunIn(ds, extra) {
   const pretty = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const plan = UKMLA_REVISION_PLAN || [];
   const firstPassEnd = (plan.filter(d => d.date < UKMLA_OSCE_DATE && (d.ids || []).some(i => !/:/.test(i))).pop() || {}).date;
@@ -17927,10 +17924,17 @@ function renderUkmlaOverview() {
   ].filter(Boolean).filter(x => x.b >= start);
   const marks = [{ d: ds, t: 'Today', now: true }, { d: UKMLA_OSCE_DATE, t: 'OSCE' }, { d: UKMLA_EXAM_DATE, t: 'AKT' }];
   const osceIn = _heroDays(ds, UKMLA_OSCE_DATE), aktIn = _heroDays(ds, UKMLA_EXAM_DATE);
-  cards.push(`<div class="ov-card" style="grid-column:1/-1">` + _ovCard('Run-in to the exams', firstPassEnd ? `<span class="ov-dot" style="background:#93C5FD"></span>First pass ends ${pretty(firstPassEnd)}` : '',
+  return (`<div class="ov-card" style="grid-column:1/-1">` + _ovCard('Run-in to the exams', firstPassEnd ? `<span class="ov-dot" style="background:#93C5FD"></span>First pass ends ${pretty(firstPassEnd)}` : '',
     `<div class="ov-meta" style="margin-top:0"><i>OSCE ${pretty(UKMLA_OSCE_DATE)}–${pretty(UKMLA_OSCE_LAST)} · ${osceIn} days</i><i>AKT ${pretty(UKMLA_EXAM_DATE)}–${pretty(_ovDay(UKMLA_EXAM_DATE, 1))} · ${aktIn} days</i></div>
      <div class="ov-tl">${segs.map(x => `<div class="seg" style="left:${pos(x.a)}%;width:calc(${(pos(_ovDay(x.b, 1)) - pos(x.a)).toFixed(2)}% - 3px);background:${x.c}" title="${escHtml(x.t)}: ${pretty(x.a)} – ${pretty(x.b)}">${escHtml(x.t)}</div>`).join('')}
-       ${marks.map(m => `<div class="mk${m.now ? ' now' : ''}" style="left:${pos(m.d)}%"><b>${m.t}</b><i>${pretty(m.d)}</i></div>`).join('')}</div>`, 'Your UKMLA plan').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+       ${marks.map(m => `<div class="mk${m.now ? ' now' : ''}" style="left:${pos(m.d)}%"><b>${m.t}</b><i>${pretty(m.d)}</i></div>`).join('')}</div>` + extra, 'Your UKMLA plan').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+}
+function renderUkmlaOverview() {
+  const el = document.getElementById('ukmla-overview'); if (!el || !document.documentElement.classList.contains('glass')) return;
+  const ds = new Date().toLocaleDateString('en-CA'), cards = [];
+  const pretty = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const plan = UKMLA_REVISION_PLAN || [];
+  cards.push(_ovRunIn(ds, ''));
   // Coverage
   try {
     const done = new Set(_ukDoneText); const prog = getUkmlaProgress()[ds] || [], td = plan.find(d => d.date === ds);
