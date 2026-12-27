@@ -17565,7 +17565,67 @@ function applyUiTheme() {
       Object.values(Chart.instances || {}).forEach(c => { try { c.update('none'); } catch {} });
     }
   } catch {}
+  try { applySkyBackdrop(); } catch {}
 }
+
+// ── Living backdrop: the sky follows the time of day in Swansea, the weather follows today's readiness ──
+function _skyPhase(now) {
+  const doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5), lat = 51.62 * Math.PI / 180;
+  const decl = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + doy) / 365);
+  const half = Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(decl)))) * 180 / Math.PI / 15;
+  const noon = 12.27 - now.getTimezoneOffset() / 60; // solar noon in local clock hours (12:16 GMT at 3.9°W)
+  const rise = noon - half, set = noon + half, h = now.getHours() + now.getMinutes() / 60;
+  if (h < rise - 1 || h >= set + 1.25) return 'night';
+  if (h < rise + 1) return 'dawn';
+  if (h < set - 1.5) return 'day';
+  if (h < set) return 'golden';
+  return 'dusk';
+}
+function buildSkyScene(phase, readiness) {
+  const P = {
+    night:  { sky: ['#04060d', '#0a1122', '#121b33', '#1a2340'], glow: ['#cfd8ff', .16, 1250, 230, .22], far: '#141a31', near: '#0a0e1b', water: ['#182039', '#0f1528', '#070a14'], shim: '#cfd8ff', cloud: '#2a3352' },
+    dawn:   { sky: ['#17203d', '#384675', '#a47c98', '#efb489'], glow: ['#ffd1a0', .5, 480, 690, .35], far: '#3a3d5c', near: '#1c2137', water: ['#866d86', '#2c3352', '#0b101d'], shim: '#ffd9b5', cloud: '#c79fb1' },
+    day:    { sky: ['#1c3a62', '#30598a', '#6990ba', '#a3bfda'], glow: ['#fff4d6', .3, 820, 210, .3], far: '#45597a', near: '#26334c', water: ['#5a80ad', '#2b4466', '#0d1626'], shim: '#e9f2ff', cloud: '#dbe4f0' },
+    golden: { sky: ['#1f3157', '#465b86', '#c48a5e', '#f1b46a'], glow: ['#ffcf7a', .55, 1000, 680, .35], far: '#3b3a52', near: '#1d1f32', water: ['#7a604f', '#2b3150', '#0a0f1c'], shim: '#ffd8a0', cloud: '#e6ae86' },
+    dusk:   { sky: ['#0d1426', '#1d2c4d', '#4a4f72', '#d99a6a'], glow: ['#ffc98f', .55, 990, 690, .35], far: '#2a2f4a', near: '#161b2e', water: ['#6b5a68', '#2a3350', '#0a0f1c'], shim: '#ffd2a1', cloud: '#8c7083' },
+  }[phase] || {};
+  const wx = readiness == null ? 'fair' : readiness >= 70 ? 'clear' : readiness >= 50 ? 'fair' : 'overcast';
+  const rnd = (i => () => (i = (i * 16807) % 2147483647) / 2147483647)(42);
+  const nClouds = { clear: 2, fair: 6, overcast: 11 }[wx], cOp = { clear: .18, fair: .32, overcast: .55 }[wx];
+  const cloudFill = wx === 'overcast' ? (phase === 'night' ? '#262c3f' : '#7d8597') : P.cloud;
+  let clouds = '';
+  for (let i = 0; i < nClouds; i++) { const x = rnd() * 1700 - 50, y = 80 + rnd() * (wx === 'overcast' ? 420 : 330), rx = 140 + rnd() * 220, ry = 22 + rnd() * 38;
+    clouds += `<ellipse cx='${x | 0}' cy='${y | 0}' rx='${rx | 0}' ry='${ry | 0}' fill='${cloudFill}' opacity='${(cOp * (.6 + rnd() * .4)).toFixed(2)}'/>`; }
+  let stars = '';
+  if (phase === 'night' && wx !== 'overcast') for (let i = 0; i < 110; i++) stars += `<circle cx='${(rnd() * 1600) | 0}' cy='${(rnd() * 520) | 0}' r='${(rnd() * 1.3 + .3).toFixed(1)}' fill='#fff' opacity='${(rnd() * .6 + .2).toFixed(2)}'/>`;
+  const g = P.glow, glowOp = wx === 'overcast' ? g[1] * .35 : g[1];
+  const veil = wx === 'overcast' ? `<rect width='1600' height='1000' fill='#1a1f2c' opacity='.32'/>` : '';
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'><defs>
+<linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${P.sky[0]}'/><stop offset='.38' stop-color='${P.sky[1]}'/><stop offset='.58' stop-color='${P.sky[2]}'/><stop offset='.7' stop-color='${P.sky[3]}'/></linearGradient>
+<linearGradient id='w' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${P.water[0]}'/><stop offset='.3' stop-color='${P.water[1]}'/><stop offset='1' stop-color='${P.water[2]}'/></linearGradient>
+<radialGradient id='g' cx='${g[2] / 1600}' cy='${g[3] / 1000}' r='${g[4]}'><stop offset='0' stop-color='${g[0]}' stop-opacity='${glowOp.toFixed(2)}'/><stop offset='1' stop-color='${g[0]}' stop-opacity='0'/></radialGradient>
+<filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='22'/></filter></defs>
+<rect width='1600' height='700' fill='url(#s)'/>${stars}${phase === 'night' && wx !== 'overcast' ? `<circle cx='1250' cy='230' r='16' fill='#eef2ff' opacity='.85'/>` : ''}<rect width='1600' height='1000' fill='url(#g)'/><g filter='url(#b)'>${clouds}</g>
+<path d='M0 640 L120 600 L230 625 L360 560 L470 600 L560 575 L700 610 L820 560 L930 595 L1050 540 L1180 600 L1290 575 L1420 610 L1600 585 L1600 700 L0 700Z' fill='${P.far}' opacity='.9'/>
+<path d='M0 668 L150 630 L300 660 L420 625 L560 664 L690 640 L830 668 L980 628 L1120 662 L1260 636 L1420 662 L1600 640 L1600 700 L0 700Z' fill='${P.near}'/>
+<rect y='700' width='1600' height='300' fill='url(#w)'/><g stroke='${P.shim}' stroke-opacity='${wx === 'overcast' ? .06 : .16}' stroke-width='2'><path d='M${g[2] - 120} 716h240M${g[2] - 80} 732h170M${g[2] - 140} 750h300M${g[2] - 60} 770h140M${g[2] - 100} 794h230'/></g>${veil}</svg>`;
+  return { url: `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/\n/g, ''))}")`, wx };
+}
+function applySkyBackdrop() {
+  try {
+    if (!document.documentElement.classList.contains('glass')) { document.body.style.backgroundImage = ''; return; }
+    const now = new Date(), phase = _skyPhase(now);
+    let rd = null; try { rd = (computeRecovery() || {}).score; } catch {}
+    const key = phase + '|' + (rd == null ? 'x' : rd >= 70 ? 'c' : rd >= 50 ? 'f' : 'o');
+    if (document.body.dataset.sky === key) return;
+    const sc = buildSkyScene(phase, rd);
+    const dim = phase === 'day' ? '.34,.55' : '.2,.45';
+    document.body.style.backgroundImage = `linear-gradient(180deg,rgba(6,9,16,${dim.split(',')[0]}),rgba(6,9,16,${dim.split(',')[1]})),${sc.url}`;
+    document.body.dataset.sky = key;
+    document.body.title = '';
+  } catch (e) { console.warn('sky', e); }
+}
+setInterval(applySkyBackdrop, 5 * 60 * 1000);
 function toggleDarkMode() { try { localStorage.setItem('ui_theme', uiTheme() === 'glass' ? 'light' : 'glass'); } catch {} applyUiTheme(); }
 const TAB_ICONS = {
   dashboard: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -17752,6 +17812,7 @@ function renderHomeOverview() {
   } catch (e) { console.warn('ov exam', e); }
   el.innerHTML = cards.join('');
   el.classList.toggle('ov-grow', first);
+  applySkyBackdrop();
 }
 
 // ── Health → Recovery overview (the reel's sleep / HRV / resting HR screen) ──
