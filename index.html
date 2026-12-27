@@ -386,7 +386,7 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 /* ── Glass theme (dark, translucent cards, bottom dock) — html.glass ─────── */
 html.glass{color-scheme:dark;background:#0a0e16}
 html.glass body{
-  --bg:transparent;--surface:rgba(23,29,42,.62);--surface-hover:rgba(255,255,255,.06);
+  --bg:transparent;--surface:rgba(16,20,31,.46);--surface-hover:rgba(255,255,255,.06);
   --text:#EEF2F8;--text-muted:rgba(226,232,244,.62);--text-faint:rgba(226,232,244,.42);
   --border:rgba(255,255,255,.09);--border-soft:rgba(255,255,255,.07);
   --accent:#4ADE80;--accent-soft:rgba(74,222,128,.14);--accent-text:#86EFAC;
@@ -394,7 +394,7 @@ html.glass body{
   --primary:#60A5FA;--primary-soft:rgba(96,165,250,.16);--primary-text:#93C5FD;
   --lavender:rgba(250,204,21,.14);--lavender-text:#FDE68A;
   --shadow-sm:0 1px 0 rgba(255,255,255,.03) inset,0 8px 30px rgba(0,0,0,.25);--shadow-md:0 12px 40px rgba(0,0,0,.35);
-  background:radial-gradient(1100px 700px at 10% -10%,#1b2a4a 0%,rgba(27,42,74,0) 60%),radial-gradient(900px 650px at 105% 5%,#2b2246 0%,rgba(43,34,70,0) 55%),radial-gradient(900px 700px at 50% 120%,#0f2a2e 0%,rgba(15,42,46,0) 60%),linear-gradient(180deg,#0b0f18 0%,#0c111c 55%,#090c13 100%);
+  background:linear-gradient(180deg,rgba(6,9,16,.2),rgba(6,9,16,.45)),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230d1426'/%3E%3Cstop offset='.38' stop-color='%231d2c4d'/%3E%3Cstop offset='.56' stop-color='%234a4f72'/%3E%3Cstop offset='.66' stop-color='%23a86f63'/%3E%3Cstop offset='.7' stop-color='%23d99a6a'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%236b5a68'/%3E%3Cstop offset='.25' stop-color='%232a3350'/%3E%3Cstop offset='1' stop-color='%230a0f1c'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='.62' cy='.69' r='.35'%3E%3Cstop offset='0' stop-color='%23ffc98f' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%23ffc98f' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='1600' height='700' fill='url%28%23s%29'/%3E%3Crect width='1600' height='1000' fill='url%28%23g%29'/%3E%3Cpath d='M0 640 L120 600 L230 625 L360 560 L470 600 L560 575 L700 610 L820 560 L930 595 L1050 540 L1180 600 L1290 575 L1420 610 L1600 585 L1600 700 L0 700Z' fill='%232a2f4a' opacity='.85'/%3E%3Cpath d='M0 668 L150 630 L300 660 L420 625 L560 664 L690 640 L830 668 L980 628 L1120 662 L1260 636 L1420 662 L1600 640 L1600 700 L0 700Z' fill='%23161b2e'/%3E%3Crect y='700' width='1600' height='300' fill='url%28%23w%29'/%3E%3Cg stroke='%23ffd2a1' stroke-opacity='.18' stroke-width='2'%3E%3Cpath d='M880 716h240M920 732h170M860 750h300M940 770h140M900 794h230'/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat,#0a0f1c;
   background-attachment:fixed;color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif;padding-bottom:96px}
 html.glass h2,html.glass .big,html.glass .mid{font-family:inherit}
@@ -435,11 +435,25 @@ html.glass hr{border-color:rgba(255,255,255,.08)}
 .ov-grid{display:none}
 .ov-detail-h{display:none}
 html.glass .ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 22px}
+html.glass #home-overview{grid-template-columns:repeat(6,minmax(0,1fr))}
+#home-overview > .ov-card{grid-column:span 3}
+#home-overview > .ov-card.s2{grid-column:span 2}
+@media (max-width:1000px){html.glass #home-overview{grid-template-columns:minmax(0,1fr)} #home-overview > .ov-card,#home-overview > .ov-card.s2{grid-column:auto}}
+.ov-rows{display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}
+.ov-row{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:start;font-size:12.5px}
+.ov-row b{font-weight:600;color:#F1F4FA}.ov-row small{display:block;font-size:10.5px;color:rgba(226,232,244,.45)}
+.ov-row span:last-child{color:rgba(236,240,248,.85);font-variant-numeric:tabular-nums}
+.ov-check{display:flex;align-items:center;gap:9px;font-size:12.5px;color:rgba(236,240,248,.85);padding:3px 0;cursor:pointer}
+.ov-check i{width:15px;height:15px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:9px}
+.ov-check.on i{background:#4ADE80;border-color:#4ADE80;color:#0b0f18}.ov-check.on{color:rgba(226,232,244,.5)}
+@media (prefers-reduced-motion:no-preference){.ov-grow .b,.ov-grow .ov-prog > div{animation:ovGrow .7s cubic-bezier(.2,.7,.2,1) both}.ov-grow circle.arc{animation:ovRing 1s cubic-bezier(.2,.7,.2,1) both}}
+@keyframes ovGrow{from{transform:scaleY(.05);transform-origin:bottom;opacity:.3}to{transform:none;opacity:1}}
+@keyframes ovRing{from{stroke-dasharray:0 999}}
 html.glass .ov-detail-h{display:block;font-size:13px;font-weight:600;color:rgba(226,232,244,.55);margin:4px 2px 10px}
 @media (max-width:820px){html.glass .ov-grid{grid-template-columns:minmax(0,1fr)}}
 html.glass body{overflow:auto!important}
 html.glass #exam-countdown-chip{display:none}
-.ov-card{position:relative;border-radius:22px;padding:18px 20px 14px;background:rgba(26,32,46,.55);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 34px rgba(0,0,0,.28);min-width:0;display:flex;flex-direction:column}
+.ov-card{position:relative;border-radius:22px;padding:18px 20px 14px;background:rgba(16,20,31,.42);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 10px 34px rgba(0,0,0,.25);min-width:0;display:flex;flex-direction:column}
 .ov-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .ov-title{font-size:13px;font-weight:600;color:rgba(236,240,248,.88)}
 .ov-pill{font-size:11px;font-weight:600;color:rgba(236,240,248,.8);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:3px 9px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -17599,11 +17613,13 @@ function pageHeroContent(tab) {
   const planned = (tr.planned || []);
   const sessTxt = planned.length ? planned.map(p => p.session).join(' + ') : null;
   switch (tab) {
-    case 'dashboard': return {
-      ctx: 'today',
-      title: b.sleepHrs != null ? (b.sleepHrs >= sleepTarget - 0.17 ? 'Sleep was on target.' : `Slept ${sleep}, short of ${sleepTarget}h.`) : 'Good to see you.',
-      hl: topics || (sessTxt ? `Today: ${sessTxt}.` : null),
-      sub: sub([b.recovery != null ? `Recovery ${Math.round(b.recovery)}` : null, b.hrv != null ? `HRV ${Math.round(b.hrv)} ms` : null, b.steps != null ? `${Math.round(b.steps).toLocaleString()} steps` : null, exams]) };
+    case 'dashboard': { const rec = b.recovery != null ? Math.round(b.recovery) : null; let tr = null; try { const t = computeFitnessTrend(120); tr = t[t.length - 1]; } catch {}
+      let hb = null; try { hb = _healthBaselineAsOf('heart_rate_variability', ds, 30); } catch {}
+      return {
+      ctx: '',
+      title: rec != null ? (rec >= 67 ? 'Recovery is on track.' : rec >= 34 ? 'Recovery is middling.' : 'Recovery is low.') : (b.sleepHrs != null ? `Slept ${sleep}.` : 'Good to see you.'),
+      hl: rec != null ? `Readiness is ${rec}.` : (topics || (sessTxt ? `Today: ${sessTxt}.` : null)),
+      sub: sub([b.hrv != null ? `HRV ${Math.round(b.hrv)} ms${hb ? ` against a ${Math.round(hb)} ms baseline` : ''}` : null, sleep ? `Slept ${sleep}` : null, tr && tr.ctl > 0.5 ? `Form ${tr.form >= 0 ? '+' : ''}${tr.form.toFixed(1)}` : null, exams]) }; }
     case 'whoop': { const rec = b.recovery != null ? Math.round(b.recovery) : null; return {
       ctx: 'last night and the trend behind it',
       title: b.sleepHrs != null ? (b.sleepHrs >= sleepTarget - 0.17 ? 'Sleep was on target.' : `Sleep was short at ${sleep}.`) : (rec != null ? `Recovery is ${rec}.` : 'Health'),
@@ -17657,10 +17673,10 @@ function _ovLine(series, color, base) {
     <circle cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3.5" fill="${color}" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function _ovAxis(series) { const f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return `<div class="ov-axis"><span>${f(series[0].d)}</span><span>${f(series[Math.floor(series.length / 2)].d)}</span><span>${f(series[series.length - 1].d)}</span></div>`; }
-function _ovBars(items, fmt, goal) {
+function _ovBars(items, fmt, goal, color) {
   const max = Math.max(1, ...items.map(i => i.v || 0), goal || 0);
   return `<div style="position:relative;height:100%">${goal ? `<div style="position:absolute;left:0;right:0;bottom:calc(${(goal / max * 100).toFixed(1)}% * (100% - 16px) / 100% + 16px);border-top:1px dashed rgba(255,255,255,.35)"></div>` : ''}
-    <div class="ov-bars">${items.map(i => `<div title="${escHtml(i.t || '')}: ${fmt(i.v || 0)}"><div class="b" style="height:calc(${((i.v || 0) / max * 100).toFixed(1)}% - 16px);min-height:${i.v ? 3 : 0}px;${i.hl ? 'background:linear-gradient(180deg,#93C5FD,#60A5FA)' : ''}"></div><div class="l">${escHtml(i.l)}</div></div>`).join('')}</div></div>`;
+    <div class="ov-bars">${items.map(i => `<div title="${escHtml(i.t || '')}: ${fmt(i.v || 0)}"><div class="b" style="height:calc(${((i.v || 0) / max * 100).toFixed(1)}% - 16px);min-height:${i.v ? 3 : 0}px;${color ? `background:${i.hl ? color[1] : color[0]};` : ''}${!color && i.hl ? 'background:linear-gradient(180deg,#93C5FD,#60A5FA)' : ''}"></div><div class="l">${escHtml(i.l)}</div></div>`).join('')}</div></div>`;
 }
 function _ovCard(title, pill, body, src) {
   return `<div class="ov-card"><div class="ov-head"><span class="ov-title">${title}</span>${pill ? `<span class="ov-pill">${pill}</span>` : ''}</div>${body}${src ? `<div class="ov-src"><span class="ov-dot" style="background:rgba(226,232,244,.45)"></span>${src}</div>` : ''}</div>`;
@@ -17669,76 +17685,92 @@ function renderHomeOverview() {
   const el = document.getElementById('home-overview'); if (!el || !document.documentElement.classList.contains('glass')) return;
   const ds = new Date().toLocaleDateString('en-CA'), cards = [];
   const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
-  const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}<span style="font-size:26px;margin-left:1px;letter-spacing:0">h</span> ${String(m % 60).padStart(2, '0')}`; };
-  const src = metric => { const m = _healthData && _healthData[metric]; const k = m && m.byDate && Object.keys(m.byDate).sort().pop(); const sr = k && m.byDate[k].raw && m.byDate[k].raw.source; return sr ? escHtml(String(sr).split('|')[0].replace(/\u00a0/g, ' ').replace(/^Philip[’']s /, '')) : 'Apple Health'; };
-  // 1. Sleep
+  const hmTxt = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`; };
+  const pretty = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const first = !el.dataset.drawn; el.dataset.drawn = '1';
+  // 1. Readiness: recovery ring + what went into it + last 14 days
   if (_healthData) {
-    const last = _ovLatest('sleep_analysis', ds, 2);
-    if (last) {
-      const raw = ((_healthData.sleep_analysis.byDate[last.d] || {}).raw) || {};
-      const st = [['Deep', raw.deep, '#6366F1'], ['REM', raw.rem, '#818CF8'], ['Light', raw.core, '#A5B4FC'], ['Awake', raw.awake, 'rgba(255,255,255,.35)']].filter(x => x[1] > 0);
-      const tot = st.reduce((n, x) => n + x[1], 0);
-      const week = []; for (let i = 6; i >= 0; i--) { const d = _ovDay(last.d, -i); week.push({ l: new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }), v: _healthValueOnDate('sleep_analysis', d), t: d, hl: d === last.d }); }
-      let score = null; try { score = computeSleepScoreForDate(last.d); } catch {}
-      cards.push(_ovCard(last.d === ds ? 'Sleep last night' : `Sleep · ${new Date(last.d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`,
-        score != null ? `<span class="ov-dot" style="background:#818CF8"></span>Score ${Math.round(score)}` : '',
-        `<div class="ov-big">${hm(last.v)}<small>need 8h 00</small></div>
-         ${tot ? `<div class="ov-stage">${st.map(x => `<div style="width:${(x[1] / tot * 100).toFixed(1)}%;background:${x[2]}"></div>`).join('')}</div>
-         <div class="ov-meta">${st.map(x => `<i><span class="ov-dot" style="background:${x[2]}"></span>${x[0]} ${Math.floor(x[1])}h ${String(Math.round(x[1] % 1 * 60)).padStart(2, '0')}</i>`).join('')}</div>` : ''}
-         <div class="ov-chart">${_ovBars(week, v => `${v.toFixed(1)} h`, 8)}</div>`, src('sleep_analysis')));
+    let rec = null, rd = ds; try { rec = computeRecoveryForDate(ds); if (!rec) { rd = _ovDay(ds, -1); rec = computeRecoveryForDate(rd); } } catch {}
+    if (rec && rec.score != null) {
+      const col = rec.score >= 67 ? '#4ADE80' : rec.score >= 34 ? '#FBBF24' : '#F87171', word = rec.score >= 67 ? 'Steady day' : rec.score >= 34 ? 'Go easy' : 'Rest day';
+      const base = m => { try { return _healthBaselineAsOf(m, rd, 30); } catch { return null; } };
+      const hrv = _healthValueOnDate('heart_rate_variability', rd), rhr = _healthValueOnDate('resting_heart_rate', rd), sl = _healthValueOnDate('sleep_analysis', rd);
+      let debt = null; try { debt = (computeSleepDebt() || {}).debtHours; } catch {}
+      let tr = null; try { const t = computeFitnessTrend(120); tr = t[t.length - 1]; } catch {}
+      const rows = [
+        hrv != null ? ['#4ADE80', 'HRV', base('heart_rate_variability') ? `baseline ${Math.round(base('heart_rate_variability'))} ms` : '', `${Math.round(hrv)} ms`] : null,
+        rhr != null ? ['#4ADE80', 'Resting heart rate', base('resting_heart_rate') ? `baseline ${Math.round(base('resting_heart_rate'))} bpm` : '', `${Math.round(rhr)} bpm`] : null,
+        sl != null ? [sl >= 7.83 ? '#4ADE80' : '#FBBF24', 'Sleep', 'need 8h 00', hmTxt(sl)] : null,
+        debt != null ? [debt > 5 ? '#FBBF24' : '#4ADE80', 'Sleep debt', 'carried over, 14 nights', debt < 1 ? `${Math.round(debt * 60)} min` : `${debt.toFixed(1)} h`] : null,
+        tr && tr.ctl > 0.5 ? [tr.form > -10 ? '#4ADE80' : '#FBBF24', 'Form (TSB)', 'fitness minus fatigue', `${tr.form >= 0 ? '+' : ''}${tr.form.toFixed(1)}`] : null,
+        tr && tr.ctl > 0.5 ? [tr.atl / tr.ctl > 1.5 ? '#F87171' : tr.atl / tr.ctl > 1.3 ? '#FBBF24' : '#4ADE80', 'Load ratio', 'acute to chronic', (tr.atl / tr.ctl).toFixed(1)] : null,
+      ].filter(Boolean);
+      const days = []; for (let i = 13; i >= 0; i--) { const d = _ovDay(ds, -i); let v = null; try { const r = computeRecoveryForDate(d); v = r ? r.score : null; } catch {} days.push({ l: i === 13 || i === 7 || i === 0 ? pretty(d) : '', v, t: d, hl: d === rd }); }
+      cards.push(`<div class="ov-card">` + _ovCard('Readiness', `<span class="ov-dot" style="background:${col}"></span>${word}`,
+        `<div style="display:flex;gap:20px;align-items:center">${_ovRing(rec.score, col).replace('</svg>', `<text x="55" y="78" text-anchor="middle" font-size="9" fill="rgba(226,232,244,.5)">of 100</text></svg>`)}
+          <div class="ov-rows">${rows.map(r => `<div class="ov-row"><span class="ov-dot" style="background:${r[0]};margin-top:4px"></span><span><b>${r[1]}</b><small>${r[2]}</small></span><span>${r[3]}</span></div>`).join('')}</div></div>
+         <div style="font-size:11.5px;color:rgba(226,232,244,.55);margin-top:12px">Last 14 days</div>
+         <div class="ov-chart" style="min-height:70px">${_ovBars(days, v => `${Math.round(v)}`, null, ['linear-gradient(180deg,rgba(74,222,128,.9),rgba(34,197,94,.45))', 'linear-gradient(180deg,#86EFAC,#4ADE80)'])}</div>`,
+        'Readiness from HRV, resting HR and sleep against your 30-day baselines').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
     }
-    // 2. HRV
-    const hrv = _ovSeries('heart_rate_variability', ds, 30), hl = _ovLatest('heart_rate_variability', ds, 3);
-    if (hl) { const base = avg(hrv.map(p => p.v));
-      cards.push(_ovCard('HRV', base != null ? `<span class="ov-dot" style="background:#4ADE80"></span>Baseline ${Math.round(base)} ms` : '',
-        `<div class="ov-big">${Math.round(hl.v)}<small>ms overnight</small></div><div class="ov-chart">${_ovLine(hrv, '#4ADE80', base)}</div>${_ovAxis(hrv)}`, src('heart_rate_variability') + ' · 30 nights')); }
-    // 3. Resting HR
-    const rhr = _ovSeries('resting_heart_rate', ds, 90), rl = _ovLatest('resting_heart_rate', ds, 3);
-    if (rl) { const base = avg(rhr.slice(-30).map(p => p.v));
-      cards.push(_ovCard('Resting heart rate', base != null ? `<span class="ov-dot" style="background:#F472B6"></span>Baseline ${Math.round(base)} bpm` : '',
-        `<div class="ov-big">${Math.round(rl.v)}<small>bpm</small></div><div class="ov-chart">${_ovLine(rhr, '#F472B6', base)}</div>${_ovAxis(rhr)}`, src('resting_heart_rate') + ' · 90 days')); }
   }
-  // 4. Revision
+  // 2. Last workout
   try {
-    const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
-    const osceIn = _heroDays(ds, UKMLA_OSCE_DATE), aktIn = _heroDays(ds, UKMLA_EXAM_DATE);
-    let done = 0, total = 0; const left = [];
-    if (day) { const arr = getUkmlaProgress()[ds] || []; let i = 0; ukmlaGroups(day).forEach(g => g.items.forEach(it => { const t = !!arr[i++]; if (g.subject && g.subject !== UKMLA_Q_SUBJECT && g.subject !== UKMLA_ANKI_SUBJECT) { total++; if (t) done++; else left.push(it); } })); }
-    let catchUp = 0; try { catchUp = ukmlaPastIncompleteByDay(getUkmlaProgress(), ds).reduce((n, d) => n + d.items.length, 0); } catch {}
-    cards.push(_ovCard('Revision today', osceIn > 0 ? `<span class="ov-dot" style="background:#60A5FA"></span>OSCE in ${osceIn} days` : (aktIn > 0 ? `AKT in ${aktIn} days` : ''),
-      total ? `<div class="ov-big">${done}<small>of ${total} topics</small></div><div class="ov-prog"><div style="width:${(done / total * 100).toFixed(0)}%"></div></div>
-        <div class="ov-meta"><i>${escHtml((day.label || '').replace(/ · .*$/, ''))}</i></div>
-        ${left.length ? `<div class="ov-list">${left.slice(0, 4).map(t => `<div><span class="ov-dot" style="background:rgba(147,197,253,.8);flex-shrink:0"></span><span>${escHtml(t)}</span></div>`).join('')}${left.length > 4 ? `<div style="color:rgba(226,232,244,.45)">+ ${left.length - 4} more</div>` : ''}</div>` : '<div class="ov-empty">All of today\'s topics are done.</div>'}`
-        : `<div class="ov-big" style="font-size:30px">${escHtml(day ? day.label.replace(/ · .*$/, '') : 'Nothing scheduled')}</div>`,
-      `UKMLA plan${catchUp ? ` · ${catchUp} item${catchUp === 1 ? '' : 's'} to catch up` : ''}${aktIn > 0 ? ` · AKT in ${aktIn} days` : ''}`));
-  } catch (e) { console.warn('ov revision', e); }
-  // 5. Running
+    const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [], gym = Array.isArray(_plannerHevySessions) ? _plannerHevySessions : [];
+    const la = acts.filter(a => a.sport_type !== 'WeightTraining').sort((a, b) => (a.start_local || '') < (b.start_local || '') ? 1 : -1)[0];
+    const lg = [...gym].sort((a, b) => (a.date + (a.start || '')) < (b.date + (b.start || '')) ? 1 : -1)[0];
+    const useGym = lg && (!la || lg.date > (la.start_local || '').slice(0, 10));
+    const when = d => d === ds ? 'Today' : d === _ovDay(ds, -1) ? 'Yesterday' : pretty(d);
+    if (useGym) {
+      const vol = (lg.exercises || []).reduce((n, e) => n + (e.sets || []).reduce((m, x) => m + (x.weight || 0) * (x.reps || 0), 0), 0), nsets = (lg.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0);
+      cards.push(_ovCard('Last workout', when(lg.date), `<div class="ov-big">${Math.round(vol).toLocaleString()}<small>kg lifted</small></div>
+        <div class="ov-meta"><i>${escHtml(lg.title)} / ${lg.durationMin || '–'} min / ${nsets} sets</i></div>
+        <div class="ov-list">${(lg.exercises || []).slice(0, 6).map(e => { const top = (e.sets || []).reduce((m, x) => (x.weight || 0) > (m.weight || 0) ? x : m, {}); return `<div><span class="ov-dot" style="background:${e.verdict === 'progressed' ? '#4ADE80' : 'rgba(226,232,244,.45)'};flex-shrink:0"></span><span style="flex:1">${escHtml(e.title)}</span><span style="color:rgba(226,232,244,.6)">${(e.sets || []).length} × ${top.weight ? top.weight + ' kg' : 'bodyweight'}</span></div>`; }).join('')}</div>`, 'Hevy'));
+    } else if (la) {
+      const km = (la.summary.distance || 0) / 1000, min = (la.summary.moving_time || 0) / 60, pace = km ? la.summary.moving_time / km : null;
+      cards.push(_ovCard('Last workout', when((la.start_local || '').slice(0, 10)), `<div class="ov-big">${km.toFixed(1)}<small>km</small></div>
+        <div class="ov-meta"><i>${escHtml(la.name || la.sport_type)} / ${Math.round(min)} min${pace && la.sport_type === 'Run' ? ` / ${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, '0')} per km` : ''}${la.summary.avg_hr ? ` / ${Math.round(la.summary.avg_hr)} bpm average` : ''}</i></div>
+        <div style="font-size:11.5px;color:rgba(226,232,244,.55);margin-top:16px">Before that</div>
+        <div class="ov-list">${acts.filter(a => a !== la && a.sport_type !== 'WeightTraining').sort((a, b) => (a.start_local || '') < (b.start_local || '') ? 1 : -1).slice(0, 5).map(a => { const k = (a.summary.distance || 0) / 1000, p = k ? a.summary.moving_time / k : null; return `<div><span class="ov-dot" style="background:rgba(147,197,253,.8);flex-shrink:0"></span><span style="flex:1">${escHtml(a.name || a.sport_type)}</span><span style="color:rgba(226,232,244,.6);font-variant-numeric:tabular-nums">${when((a.start_local || '').slice(0, 10))} · ${k.toFixed(1)} km${p && a.sport_type === 'Run' ? ` · ${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')}` : ''}</span></div>`; }).join('')}</div>`, 'Strava'));
+    }
+  } catch (e) { console.warn('ov last', e); }
+  // 3. This week (Mon–Sun km per day)
   try {
+    const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [];
     const mon = (() => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); })();
-    const weeks = []; for (let i = 7; i >= 0; i--) { const a = _ovDay(mon, -7 * i), b = _ovDay(a, 6); const km = (_acts || []).filter(x => x.sport_type === 'Run' && (x.start_local || '').slice(0, 10) >= a && (x.start_local || '').slice(0, 10) <= b).reduce((n, x) => n + (x.summary.distance || 0) / 1000, 0); weeks.push({ l: new Date(a + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), v: km, t: 'w/c ' + a, hl: i === 0 }); }
+    const days = []; for (let i = 0; i < 7; i++) { const d = _ovDay(mon, i); const km = acts.filter(a => a.sport_type === 'Run' && (a.start_local || '').slice(0, 10) === d).reduce((n, a) => n + (a.summary.distance || 0) / 1000, 0); days.push({ l: new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'narrow' }), v: km, t: d, hl: d === ds }); }
     let planned = []; try { planned = (buildDayReport(ds).training || {}).planned || []; } catch {}
-    const runs = (_acts || []).filter(x => (x.start_local || '').slice(0, 10) >= mon).length;
-    cards.push(_ovCard('Running', `<span class="ov-dot" style="background:#93C5FD"></span>${runs} session${runs === 1 ? '' : 's'} this week`,
-      `<div class="ov-big">${weeks[7].v.toFixed(1)}<small>km this week</small></div>
-       <div class="ov-meta">${planned.length ? planned.map(p => `<i><span class="ov-dot" style="background:${p.done ? '#4ADE80' : 'rgba(255,255,255,.3)'}"></span>${escHtml(p.session)}${p.done ? ' · done' : ''}</i>`).join('') : '<i>Rest day today</i>'}</div>
-       <div class="ov-chart">${_ovBars(weeks, v => `${v.toFixed(1)} km`)}</div>`, 'Strava · last 8 weeks'));
-  } catch (e) { console.warn('ov run', e); }
-  // 6. Steps
-  if (_healthData) {
-    const days = []; for (let i = 13; i >= 0; i--) { const d = _ovDay(ds, -i); days.push({ l: i % 2 ? '' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric' }), v: _healthValueOnDate('step_count', d), t: d, hl: i === 0 }); }
-    const today = days[13].v, a14 = avg(days.map(x => x.v));
-    if (days.some(x => x.v != null)) cards.push(_ovCard('Steps', `<span class="ov-dot" style="background:#FBBF24"></span>Goal ${STEP_GOAL.toLocaleString()}`,
-      `<div class="ov-big">${today != null ? Math.round(today).toLocaleString() : '–'}<small>today</small></div><div class="ov-meta"><i>${a14 != null ? `${Math.round(a14).toLocaleString()} a day over 14 days` : ''}</i></div>
-       <div class="ov-chart">${_ovBars(days, v => Math.round(v).toLocaleString(), STEP_GOAL)}</div>`, src('step_count') + ' · 14 days'));
-  }
+    cards.push(`<div class="ov-card s2">` + _ovCard('This week', `Week of ${pretty(mon)}`, `<div class="ov-big">${days.reduce((n, d) => n + d.v, 0).toFixed(1)}<small>km run</small></div>
+      <div class="ov-meta">${planned.length ? planned.map(p => `<i><span class="ov-dot" style="background:${p.done ? '#4ADE80' : 'rgba(255,255,255,.3)'}"></span>${escHtml(p.session)}</i>`).join('') : '<i>Rest day today</i>'}</div>
+      <div class="ov-chart" style="min-height:70px">${_ovBars(days, v => `${v.toFixed(1)} km`)}</div>`, 'Strava').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+  } catch (e) { console.warn('ov week', e); }
+  // 4. Exam countdown
+  try {
+    const osceIn = _heroDays(ds, UKMLA_OSCE_DATE), aktIn = _heroDays(ds, UKMLA_EXAM_DATE);
+    const next = osceIn >= 0 ? { n: osceIn, t: 'OSCE', d: `${pretty(UKMLA_OSCE_DATE)}–${pretty(UKMLA_OSCE_LAST)}` } : { n: aktIn, t: 'AKT', d: `${pretty(UKMLA_EXAM_DATE)}–${pretty(_ovDay(UKMLA_EXAM_DATE, 1))}` };
+    let done = 0, total = 0; const day = UKMLA_REVISION_PLAN.find(d => d.date === ds);
+    if (day) { const arr = getUkmlaProgress()[ds] || []; let i = 0; ukmlaGroups(day).forEach(g => g.items.forEach(() => { const t = !!arr[i++]; if (g.subject && g.subject !== UKMLA_Q_SUBJECT && g.subject !== UKMLA_ANKI_SUBJECT) { total++; if (t) done++; } })); }
+    cards.push(`<div class="ov-card s2">` + _ovCard('Exam countdown', next.t, `<div class="ov-big">${next.n}<small>days</small></div>
+      <div class="ov-meta"><i>UKMLA ${next.t} ${next.d}</i>${next.t === 'OSCE' && aktIn > 0 ? `<i>AKT in ${aktIn} days</i>` : ''}</div>
+      ${total ? `<div class="ov-prog"><div style="width:${(done / total * 100).toFixed(0)}%"></div></div><div class="ov-meta"><i>Today: ${done} of ${total} topics</i></div>` : ''}`, 'Your UKMLA plan').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+  } catch (e) { console.warn('ov exam', e); }
+  // 5. Daily checklist (the habits you tick yourself)
+  try {
+    const log = getHabits(), auto = (() => { try { return getAutoHabitStateOnDate(ds) || {}; } catch { return {}; } })();
+    const hs = DAILY_HABITS.filter(h => !h.auto);
+    const n = hs.filter(h => log[h.id] || auto[h.id]).length;
+    cards.push(`<div class="ov-card s2">` + _ovCard('Daily checklist', `${n} of ${hs.length}`,
+      `<div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${hs.slice(0, 8).map(h => { const on = !!(log[h.id] || auto[h.id]); return `<div class="ov-check${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleHabit('${h.id}');renderHomeOverview()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHabit('${h.id}');renderHomeOverview()}"><i>${on ? '✓' : ''}</i>${escHtml(h.label.replace(/ \(.*\)$/, ''))}</div>`; }).join('')}</div>`, hs.length > 8 ? `${hs.length - 8} more in Habits` : 'Habits').replace(/^<div class="ov-card">/, '').replace(/<\/div>$/, '') + '</div>');
+  } catch (e) { console.warn('ov checklist', e); }
   el.innerHTML = cards.join('');
+  el.classList.toggle('ov-grow', first);
 }
 
 // ── Health → Recovery overview (the reel's sleep / HRV / resting HR screen) ──
 function _ovRing(score, color) {
   const r = 46, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, score)) / 100;
   return `<svg viewBox="0 0 110 110" width="110" height="110" style="flex-shrink:0"><circle cx="55" cy="55" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="8"/>
-    <circle cx="55" cy="55" r="${r}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 55 55)"/>
+    <circle class="arc" cx="55" cy="55" r="${r}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 55 55)"/>
     <text x="55" y="62" text-anchor="middle" font-size="30" font-weight="300" fill="#F4F6FB">${Math.round(score)}</text></svg>`;
 }
 function renderRecoveryOverview() {
