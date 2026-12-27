@@ -381,6 +381,216 @@ body.fx-mode{--bg:#F2F2F7;background:#F2F2F7}
 .wd-select-grid .wd-item-name{font-size:12px}
 .wd-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px}
 </style>
+
+<style id="glass-theme">
+/* ── Glass theme (dark, translucent cards, bottom dock) — html.glass ─────── */
+html.glass{color-scheme:dark;background:#0a0e16}
+html.glass body{
+  --bg:transparent;--surface:rgba(23,29,42,.62);--surface-hover:rgba(255,255,255,.06);
+  --text:#EEF2F8;--text-muted:rgba(226,232,244,.62);--text-faint:rgba(226,232,244,.42);
+  --border:rgba(255,255,255,.09);--border-soft:rgba(255,255,255,.07);
+  --accent:#4ADE80;--accent-soft:rgba(74,222,128,.14);--accent-text:#86EFAC;
+  --danger:#F87171;--danger-soft:rgba(248,113,113,.14);
+  --primary:#60A5FA;--primary-soft:rgba(96,165,250,.16);--primary-text:#93C5FD;
+  --lavender:rgba(250,204,21,.14);--lavender-text:#FDE68A;
+  --shadow-sm:0 1px 0 rgba(255,255,255,.03) inset,0 8px 30px rgba(0,0,0,.25);--shadow-md:0 12px 40px rgba(0,0,0,.35);
+  background:radial-gradient(1100px 700px at 10% -10%,#1b2a4a 0%,rgba(27,42,74,0) 60%),radial-gradient(900px 650px at 105% 5%,#2b2246 0%,rgba(43,34,70,0) 55%),radial-gradient(900px 700px at 50% 120%,#0f2a2e 0%,rgba(15,42,46,0) 60%),linear-gradient(180deg,#0b0f18 0%,#0c111c 55%,#090c13 100%);
+  background-attachment:fixed;color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif;padding-bottom:96px}
+html.glass h2,html.glass .big,html.glass .mid{font-family:inherit}
+html.glass .card,html.glass .accordion,html.glass .accordion-header{background:var(--surface);border-color:rgba(255,255,255,.08)}
+html.glass .card,html.glass .accordion{-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border-radius:20px;box-shadow:var(--shadow-sm)}
+html.glass .accordion-header{background:transparent}
+html.glass .big{font-weight:300;letter-spacing:-1.2px}
+html.glass .lbl{color:rgba(226,232,244,.72);text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600}
+/* top bar: transparent, blurred */
+html.glass .topbar{background:rgba(10,14,22,.86);border-bottom:1px solid rgba(255,255,255,.05);margin:0 -20px 10px;padding:8px 20px}
+/* tabs become a floating dock at the bottom */
+html.glass .tab-nav{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:300;flex:none;flex-wrap:nowrap;justify-content:flex-start;gap:4px;padding:6px;border-radius:999px;background:rgba(18,23,34,.78);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 40px rgba(0,0,0,.45);max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none;order:0;flex-basis:auto}
+html.glass .tab-nav::-webkit-scrollbar{display:none}
+html.glass .tab-btn{width:38px;height:38px;padding:0;justify-content:center;border-radius:50%;font-size:17px;flex:0 0 38px;color:var(--text);position:relative}
+html.glass .tab-btn .tab-lbl{display:none}
+html.glass .tab-btn:hover{background:rgba(255,255,255,.08)}
+html.glass .tab-btn.active{background:rgba(255,255,255,.92);box-shadow:0 2px 10px rgba(0,0,0,.3)}
+html.glass .tab-btn .tab-badge{position:absolute;top:-2px;right:-2px}
+/* sub tabs: glass segmented pills */
+html.glass .sub-tab-nav,html.glass .fx .sub-tab-nav{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07)}
+html.glass .sub-tab-btn,html.glass .fx .sub-tab-btn{color:rgba(226,232,244,.7)}
+html.glass .sub-tab-btn.active,html.glass .fx .sub-tab-btn.active{background:rgba(255,255,255,.14);color:#fff;box-shadow:none}
+/* Bevel-style fitness cards */
+html.glass body.fx-mode{background-attachment:fixed}
+html.glass .fx{--fx-text:#F1F4FA;--fx-text2:rgba(236,240,248,.85);--fx-muted:rgba(226,232,244,.55);--fx-faint:rgba(226,232,244,.3);--fx-line:rgba(255,255,255,.08);--fx-track:rgba(255,255,255,.08);--fx-empty:rgba(255,255,255,.06);--fx-purple-soft:rgba(139,124,246,.18)}
+html.glass .fx .card{background:var(--surface);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border:1px solid rgba(255,255,255,.08);box-shadow:var(--shadow-sm)}
+/* form controls */
+html.glass input:not([type=checkbox]):not([type=radio]):not([type=range]),html.glass select,html.glass textarea{background:rgba(255,255,255,.06)!important;color:var(--text)!important;border-color:rgba(255,255,255,.12)!important}
+html.glass input::placeholder,html.glass textarea::placeholder{color:rgba(226,232,244,.4)}
+html.glass input[type=checkbox]{accent-color:#60A5FA}
+html.glass button{color-scheme:dark}
+html.glass hr{border-color:rgba(255,255,255,.08)}
+/* page headline */
+.page-hero{margin:4px 2px 18px}
+.page-hero .ph-date{font-size:12px;color:var(--text-muted);margin-bottom:4px}
+.page-hero .ph-title{font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.5px;color:var(--text)}
+.page-hero .ph-title .ph-hl{color:var(--primary);font-weight:600}
+.page-hero .ph-sub{font-size:12.5px;color:var(--text-muted);margin-top:6px}
+@media (max-width:640px){.page-hero .ph-title{font-size:21px}}
+/* hard-coded light colours used inline across the app, re-mapped for the dark theme */
+html.glass [style$="color:#555"],html.glass [style$="color:#666"],html.glass [style*="color: rgb(180, 83, 9)"]{color:rgba(226,232,244,.72)!important}
+html.glass [style*="background:#EEE8FF"],html.glass [style*="background: #EEE8FF"]{background:rgba(167,139,250,.16)!important}
+html.glass [style*="background:#F7F3EE"],html.glass [style*="background: #F7F3EE"]{background:rgba(255,255,255,.06)!important}
+html.glass [style*="background:#EEF0FB"],html.glass [style*="background: #EEF0FB"]{background:rgba(129,140,248,.14)!important}
+html.glass [style*="background:#EAF3E7"],html.glass [style*="background: #EAF3E7"]{background:rgba(74,222,128,.14)!important}
+html.glass [style*="background:#F7E7D2"],html.glass [style*="background: #F7E7D2"]{background:rgba(251,191,36,.14)!important}
+html.glass [style*="background:#FFF4F1"],html.glass [style*="background: #FFF4F1"]{background:rgba(251,146,60,.14)!important}
+html.glass [style*="background:#f0f7ff"],html.glass [style*="background: #f0f7ff"]{background:rgba(96,165,250,.12)!important}
+html.glass [style*="background:#fef3c7"],html.glass [style*="background: #fef3c7"]{background:rgba(251,191,36,.16)!important}
+html.glass [style*="background:#ede9fe"],html.glass [style*="background: #ede9fe"]{background:rgba(167,139,250,.16)!important}
+html.glass [style*="background:#dcfce7"],html.glass [style*="background: #dcfce7"]{background:rgba(74,222,128,.16)!important}
+html.glass [style*="background:#F5F1FE"],html.glass [style*="background: #F5F1FE"]{background:rgba(167,139,250,.14)!important}
+html.glass [style*="background:#EFEFF4"],html.glass [style*="background: #EFEFF4"]{background:rgba(255,255,255,.08)!important}
+html.glass [style*="background:#d1fae5"],html.glass [style*="background: #d1fae5"]{background:rgba(74,222,128,.35)!important}
+html.glass [style*="background:#dbeafe"],html.glass [style*="background: #dbeafe"]{background:rgba(96,165,250,.3)!important}
+html.glass [style*="background:#bfdbfe"],html.glass [style*="background: #bfdbfe"]{background:rgba(96,165,250,.45)!important}
+html.glass [style*="background:#F0C9A8"],html.glass [style*="background: #F0C9A8"]{background:rgba(251,146,60,.55)!important}
+html.glass [style*="background:#FDF2E9"],html.glass [style*="background: #FDF2E9"]{background:rgba(251,146,60,.12)!important}
+html.glass [style*="background:#fde68a"],html.glass [style*="background: #fde68a"]{background:rgba(251,191,36,.3)!important}
+html.glass [style*="background:#E7F6EC"],html.glass [style*="background: #E7F6EC"]{background:rgba(74,222,128,.14)!important}
+html.glass [style*="background:#FFF1F0"],html.glass [style*="background: #FFF1F0"]{background:rgba(248,113,113,.14)!important}
+html.glass [style*="background:#FEF2F2"],html.glass [style*="background: #FEF2F2"]{background:rgba(248,113,113,.14)!important}
+html.glass [style*="background:#ECFDF5"],html.glass [style*="background: #ECFDF5"]{background:rgba(74,222,128,.14)!important}
+html.glass [style*="background:#EFF6FF"],html.glass [style*="background: #EFF6FF"]{background:rgba(96,165,250,.12)!important}
+html.glass [style*="background:#FFFBEB"],html.glass [style*="background: #FFFBEB"]{background:rgba(251,191,36,.12)!important}
+html.glass [style*="background:#F5F3FF"],html.glass [style*="background: #F5F3FF"]{background:rgba(167,139,250,.14)!important}
+html.glass [style*="color:#7c3aed;"],html.glass [style*="color:#7c3aed\""],html.glass [style*="color: #7c3aed;"]{color:#C4B5FD!important}
+html.glass [style*="color:#6D4FD8;"],html.glass [style*="color:#6D4FD8\""],html.glass [style*="color: #6D4FD8;"]{color:#C4B5FD!important}
+html.glass [style*="color:#6366f1;"],html.glass [style*="color:#6366f1\""],html.glass [style*="color: #6366f1;"]{color:#A5B4FC!important}
+html.glass [style*="color:#555;"],html.glass [style*="color:#555\""],html.glass [style*="color: #555;"]{color:rgba(226,232,244,.72)!important}
+html.glass [style*="color:#666;"],html.glass [style*="color:#666\""],html.glass [style*="color: #666;"]{color:rgba(226,232,244,.65)!important}
+html.glass [style*="color:#333;"],html.glass [style*="color:#333\""],html.glass [style*="color: #333;"]{color:#E9EEF7!important}
+html.glass [style*="color:#16a34a;"],html.glass [style*="color:#16a34a\""],html.glass [style*="color: #16a34a;"]{color:#86EFAC!important}
+html.glass [style*="color:#d97706;"],html.glass [style*="color:#d97706\""],html.glass [style*="color: #d97706;"]{color:#FBBF24!important}
+html.glass [style*="color:#5B8C5A;"],html.glass [style*="color:#5B8C5A\""],html.glass [style*="color: #5B8C5A;"]{color:#86EFAC!important}
+html.glass [style*="#E7C3B8"]{border-color:rgba(255,255,255,.12)!important}
+html.glass [style*="#DDD3F5"]{border-color:rgba(255,255,255,.12)!important}
+html.glass [style*="background:rgba(255,255,255,.6)"],html.glass [style*="background:rgba(255,255,255,.7)"],html.glass [style*="background:rgba(255,255,255,.8)"],html.glass [style*="background:rgba(255,255,255,.9)"]{background:rgba(255,255,255,.08)!important}
+html.glass [style*="rgb(229, 218, 203)"],html.glass [style*="rgb(240, 225, 210)"]{border-color:rgba(255,255,255,.1)!important}
+html.glass [style*="background: rgb(255, 255, 255)"],html.glass [style*="background-color: rgb(255, 255, 255)"]{background:rgba(255,255,255,.06)!important}
+html.glass .whoop-card,html.glass .wd-item,html.glass .wd-stat{background:var(--surface)!important;color:var(--text);box-shadow:var(--shadow-sm);border:1px solid rgba(255,255,255,.08)}
+html.glass .fx-cal-cell.future{background:rgba(255,255,255,.05)}
+html.glass .wd-btn,html.glass .wd-chip{background:rgba(255,255,255,.08);color:var(--text)}html.glass .wd-btn-primary,html.glass .wd-chip.on{background:rgba(255,255,255,.9);color:#0b0f18}
+html.glass .wd-scale button{background:rgba(255,255,255,.08);color:var(--text)}html.glass .wd-scale button.on{background:#fff;color:#0b0f18}
+html.glass [style*="color:#A6937F"],html.glass [style*="color: #A6937F"]{color:rgba(226,232,244,.55)!important}
+html.glass [fill="#A6937F"]{fill:rgba(226,232,244,.55)!important}
+html.glass [style*="color:#7A6656"],html.glass [style*="color: #7A6656"]{color:rgba(226,232,244,.72)!important}
+html.glass [fill="#7A6656"]{fill:rgba(226,232,244,.72)!important}
+html.glass [style*="color:#4A3B2E"],html.glass [style*="color: #4A3B2E"]{color:#E9EEF7!important}
+html.glass [fill="#4A3B2E"]{fill:#E9EEF7!important}
+html.glass [style*="color:#2B2118"],html.glass [style*="color: #2B2118"]{color:#F1F4FA!important}
+html.glass [fill="#2B2118"]{fill:#F1F4FA!important}
+html.glass [style*="color:#8E8E93"],html.glass [style*="color: #8E8E93"]{color:rgba(226,232,244,.55)!important}
+html.glass [fill="#8E8E93"]{fill:rgba(226,232,244,.55)!important}
+html.glass [style*="color:#3A3A3C"],html.glass [style*="color: #3A3A3C"]{color:rgba(236,240,248,.85)!important}
+html.glass [fill="#3A3A3C"]{fill:rgba(236,240,248,.85)!important}
+html.glass [style*="color:#1C1C1E"],html.glass [style*="color: #1C1C1E"]{color:#F1F4FA!important}
+html.glass [fill="#1C1C1E"]{fill:#F1F4FA!important}
+html.glass [style*="color:#6B5A48"],html.glass [style*="color: #6B5A48"]{color:rgba(226,232,244,.72)!important}
+html.glass [fill="#6B5A48"]{fill:rgba(226,232,244,.72)!important}
+html.glass [style*="color:#8A7666"],html.glass [style*="color: #8A7666"]{color:rgba(226,232,244,.62)!important}
+html.glass [fill="#8A7666"]{fill:rgba(226,232,244,.62)!important}
+html.glass [style*="color:#B7A692"],html.glass [style*="color: #B7A692"]{color:rgba(226,232,244,.42)!important}
+html.glass [fill="#B7A692"]{fill:rgba(226,232,244,.42)!important}
+html.glass [style*="color:#7a4010"],html.glass [style*="color: #7a4010"]{color:#FCD34D!important}
+html.glass [fill="#7a4010"]{fill:#FCD34D!important}
+html.glass [style*="color:#92400e"],html.glass [style*="color: #92400e"]{color:#FCD34D!important}
+html.glass [fill="#92400e"]{fill:#FCD34D!important}
+html.glass [style*="color:#2D7A47"],html.glass [style*="color: #2D7A47"]{color:#86EFAC!important}
+html.glass [fill="#2D7A47"]{fill:#86EFAC!important}
+html.glass [style*="color:#2d7a47"],html.glass [style*="color: #2d7a47"]{color:#86EFAC!important}
+html.glass [fill="#2d7a47"]{fill:#86EFAC!important}
+html.glass [style*="color:#3B6E80"],html.glass [style*="color: #3B6E80"]{color:#7DD3FC!important}
+html.glass [fill="#3B6E80"]{fill:#7DD3FC!important}
+html.glass [style*="color:#7A9AA6"],html.glass [style*="color: #7A9AA6"]{color:#93C5D8!important}
+html.glass [fill="#7A9AA6"]{fill:#93C5D8!important}
+html.glass [style*="color:#0e7a6a"],html.glass [style*="color: #0e7a6a"]{color:#5EEAD4!important}
+html.glass [fill="#0e7a6a"]{fill:#5EEAD4!important}
+html.glass [style*="color:#5b21b6"],html.glass [style*="color: #5b21b6"]{color:#C4B5FD!important}
+html.glass [fill="#5b21b6"]{fill:#C4B5FD!important}
+html.glass [style*="color:#b45309"],html.glass [style*="color: #b45309"]{color:#FBBF24!important}
+html.glass [fill="#b45309"]{fill:#FBBF24!important}
+html.glass [style*="color:#c53030"],html.glass [style*="color: #c53030"]{color:#FCA5A5!important}
+html.glass [fill="#c53030"]{fill:#FCA5A5!important}
+html.glass [style*="color:#C53030"],html.glass [style*="color: #C53030"]{color:#FCA5A5!important}
+html.glass [fill="#C53030"]{fill:#FCA5A5!important}
+html.glass [style*="color:#B0700A"],html.glass [style*="color: #B0700A"]{color:#FDE68A!important}
+html.glass [fill="#B0700A"]{fill:#FDE68A!important}
+html.glass [style*="color:#D9481F"],html.glass [style*="color: #D9481F"]{color:#FDBA74!important}
+html.glass [fill="#D9481F"]{fill:#FDBA74!important}
+html.glass [style*="color:#6b9e7a"],html.glass [style*="color: #6b9e7a"]{color:#86EFAC!important}
+html.glass [fill="#6b9e7a"]{fill:#86EFAC!important}
+html.glass [style*="color:#B4462E"],html.glass [style*="color: #B4462E"]{color:#FDBA74!important}
+html.glass [fill="#B4462E"]{fill:#FDBA74!important}
+html.glass [style*="background:#fff"],html.glass [style*="background: #fff"],html.glass [style*="background-color:#fff"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#ffffff"],html.glass [style*="background: #ffffff"],html.glass [style*="background-color:#ffffff"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFFFFF"],html.glass [style*="background: #FFFFFF"],html.glass [style*="background-color:#FFFFFF"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:white"],html.glass [style*="background: white"],html.glass [style*="background-color:white"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FBF7F2"],html.glass [style*="background: #FBF7F2"],html.glass [style*="background-color:#FBF7F2"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FBF1E7"],html.glass [style*="background: #FBF1E7"],html.glass [style*="background-color:#FBF1E7"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FAF3EC"],html.glass [style*="background: #FAF3EC"],html.glass [style*="background-color:#FAF3EC"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFFBF6"],html.glass [style*="background: #FFFBF6"],html.glass [style*="background-color:#FFFBF6"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F2F2F7"],html.glass [style*="background: #F2F2F7"],html.glass [style*="background-color:#F2F2F7"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F7EEE4"],html.glass [style*="background: #F7EEE4"],html.glass [style*="background-color:#F7EEE4"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFF7E6"],html.glass [style*="background: #FFF7E6"],html.glass [style*="background-color:#FFF7E6"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#E8F4F8"],html.glass [style*="background: #E8F4F8"],html.glass [style*="background-color:#E8F4F8"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F3EEFF"],html.glass [style*="background: #F3EEFF"],html.glass [style*="background-color:#F3EEFF"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#fee2e2"],html.glass [style*="background: #fee2e2"],html.glass [style*="background-color:#fee2e2"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#fef2f2"],html.glass [style*="background: #fef2f2"],html.glass [style*="background-color:#fef2f2"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#f0fdf4"],html.glass [style*="background: #f0fdf4"],html.glass [style*="background-color:#f0fdf4"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F3EFFD"],html.glass [style*="background: #F3EFFD"],html.glass [style*="background-color:#F3EFFD"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FBF1E5"],html.glass [style*="background: #FBF1E5"],html.glass [style*="background-color:#FBF1E5"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFF8F0"],html.glass [style*="background: #FFF8F0"],html.glass [style*="background-color:#FFF8F0"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#E5F5EA"],html.glass [style*="background: #E5F5EA"],html.glass [style*="background-color:#E5F5EA"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFE7DD"],html.glass [style*="background: #FFE7DD"],html.glass [style*="background-color:#FFE7DD"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FDEDE9"],html.glass [style*="background: #FDEDE9"],html.glass [style*="background-color:#FDEDE9"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FFEFC2"],html.glass [style*="background: #FFEFC2"],html.glass [style*="background-color:#FFEFC2"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F7ECDE"],html.glass [style*="background: #F7ECDE"],html.glass [style*="background-color:#F7ECDE"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#E9E9EE"],html.glass [style*="background: #E9E9EE"],html.glass [style*="background-color:#E9E9EE"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#E5E5EA"],html.glass [style*="background: #E5E5EA"],html.glass [style*="background-color:#E5E5EA"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#E4E4EA"],html.glass [style*="background: #E4E4EA"],html.glass [style*="background-color:#E4E4EA"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F7F7FA"],html.glass [style*="background: #F7F7FA"],html.glass [style*="background-color:#F7F7FA"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#FAFAFA"],html.glass [style*="background: #FAFAFA"],html.glass [style*="background-color:#FAFAFA"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#f5f5f5"],html.glass [style*="background: #f5f5f5"],html.glass [style*="background-color:#f5f5f5"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="background:#F5F5F7"],html.glass [style*="background: #F5F5F7"],html.glass [style*="background-color:#F5F5F7"]{background:rgba(255,255,255,.05)!important}
+html.glass [style*="#F0E1D2"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#F0E1D2"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#E5DACB"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#E5DACB"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#E5DACB"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#E8D8C6"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#E8D8C6"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#E8D8C6"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#F7ECDE"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#F7ECDE"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#F7ECDE"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#EADFD1"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#EADFD1"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#EADFD1"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#E8D9C8"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#E8D9C8"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#E8D9C8"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#F0E1CF"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#F0E1CF"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#F0E1CF"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#E8DACB"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#E8DACB"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#E8DACB"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#EEEEF2"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#EEEEF2"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#EEEEF2"]{stroke:rgba(255,255,255,.12)!important}
+html.glass [style*="#F0E1D2"]{border-color:rgba(255,255,255,.09)!important}
+html.glass [style*="background:#F0E1D2"]{background:rgba(255,255,255,.09)!important}
+html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
+</style>
 </head>
 <body>
 
@@ -13805,6 +14015,7 @@ function renderHomeInsightLine() {
 function renderInsights() {
   try { renderHomeInsightLine(); } catch {}
   try { scheduleDayReport(); } catch {}
+  try { renderPageHero(); } catch {}
   [renderInsEnergyBank, renderInsStress, renderInsMuscles, renderInsBioAge, renderInsJournal, renderInsTimeline, renderInsBlood, renderInsNetEnergy]
     .forEach(fn => { try { fn(); } catch (e) { console.warn('insights', fn.name, e); } });
 }
@@ -17263,40 +17474,106 @@ function renderWeeklyReview() {
 })();
 
 // ═══════════════════════════════════════════════════════════════════════════
-// TASK 4 — Dark Mode Toggle
+// Theme: "glass" (dark, translucent cards, bottom dock — default) or "light"
 // ═══════════════════════════════════════════════════════════════════════════
-(function() {
-  const style = document.createElement('style');
-  style.id = 'dark-mode-style';
-  // The invert filter goes on <html>, not <body>: a filter on any other element
-  // makes position:fixed pop-ups (calendar session menu, overlays) position
-  // against the whole page instead of the screen, so they opened off-screen.
-  style.textContent = `
-    html.dark-mode { filter: invert(1) hue-rotate(180deg); background:#eeeeee; } /* inverted → #111 */
-    body.dark-mode { background:#eeeeee; } /* inverted → #111 */
-    html.dark-mode img,
-    html.dark-mode canvas,
-    html.dark-mode video,
-    html.dark-mode .weather-emoji,
-    html.dark-mode [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }
-  `;
-  document.head.appendChild(style);
-  if (localStorage.getItem('dark_mode') === '1') { document.body.classList.add('dark-mode'); document.documentElement.classList.add('dark-mode'); }
-})();
-
-function toggleDarkMode() {
-  const on = document.body.classList.toggle('dark-mode');
-  document.documentElement.classList.toggle('dark-mode', on);
-  localStorage.setItem('dark_mode', on ? '1' : '0');
+function uiTheme() { try { return localStorage.getItem('ui_theme') || 'glass'; } catch { return 'glass'; } }
+function applyUiTheme() {
+  const glass = uiTheme() === 'glass';
+  document.documentElement.classList.toggle('glass', glass);
+  document.documentElement.classList.remove('dark-mode'); document.body.classList.remove('dark-mode');
   const btn = document.getElementById('dark-mode-btn');
-  if (btn) btn.textContent = on ? '☀️' : '🌙';
+  if (btn) { btn.textContent = glass ? '☀️' : '🌙'; btn.title = glass ? 'Switch to light theme' : 'Switch to dark theme'; }
+  try {
+    if (window.Chart) {
+      Chart.defaults.color = glass ? 'rgba(226,232,244,.65)' : '#8A7666';
+      Chart.defaults.borderColor = glass ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)';
+      Object.values(Chart.instances || {}).forEach(c => { try { c.update('none'); } catch {} });
+    }
+  } catch {}
 }
+function toggleDarkMode() { try { localStorage.setItem('ui_theme', uiTheme() === 'glass' ? 'light' : 'glass'); } catch {} applyUiTheme(); }
+// tab buttons: split the emoji from the label so the dock can show icons only
+document.querySelectorAll('.tab-nav .tab-btn').forEach(btn => {
+  if (btn.querySelector('.tab-ico')) return;
+  const tn = [...btn.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+  if (!tn) return;
+  const m = tn.textContent.trim().match(/^(\S+)\s+(.*)$/);
+  if (!m) return;
+  const ico = document.createElement('span'); ico.className = 'tab-ico'; ico.textContent = m[1];
+  const lbl = document.createElement('span'); lbl.className = 'tab-lbl'; lbl.textContent = m[2];
+  btn.replaceChild(lbl, tn); btn.insertBefore(ico, lbl); btn.title = m[2];
+});
+applyUiTheme();
 
-// Apply saved icon on load
-(function() {
-  const btn = document.getElementById('dark-mode-btn');
-  if (btn && localStorage.getItem('dark_mode') === '1') btn.textContent = '☀️';
-})();
+// ── Page headline: one sentence per tab, built only from real data ──────────
+function _heroFmtH(h) { if (h == null || !isFinite(h)) return null; const m = Math.round(h * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`; }
+function _heroDays(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); }
+function _heroWeekRunKm(ds) {
+  const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const mon = d.toLocaleDateString('en-CA');
+  return (_acts || []).filter(a => a.sport_type === 'Run' && (a.start_local || '').slice(0, 10) >= mon && (a.start_local || '').slice(0, 10) <= ds).reduce((n, a) => n + (a.summary.distance || 0) / 1000, 0);
+}
+function pageHeroContent(tab) {
+  const ds = new Date().toLocaleDateString('en-CA');
+  let r = {}; try { r = buildDayReport(ds) || {}; } catch {}
+  const b = r.body || {}, rev = r.revision || {}, tr = r.training || {};
+  const sleep = _heroFmtH(b.sleepHrs), osceIn = typeof UKMLA_OSCE_DATE !== 'undefined' ? _heroDays(ds, UKMLA_OSCE_DATE) : null, aktIn = typeof UKMLA_EXAM_DATE !== 'undefined' ? _heroDays(ds, UKMLA_EXAM_DATE) : null;
+  const sleepTarget = 8;
+  const sub = arr => arr.filter(Boolean).join(' / ');
+  const exams = sub([osceIn > 0 ? `OSCE in ${osceIn} days` : null, aktIn > 0 ? `AKT in ${aktIn} days` : null]);
+  const topics = rev.topics && rev.topics.total ? `${rev.topics.done} of ${rev.topics.total} topics done today.` : null;
+  const planned = (tr.planned || []);
+  const sessTxt = planned.length ? planned.map(p => p.session).join(' + ') : null;
+  switch (tab) {
+    case 'dashboard': return {
+      ctx: 'today',
+      title: b.sleepHrs != null ? (b.sleepHrs >= sleepTarget - 0.17 ? 'Sleep was on target.' : `Slept ${sleep}, short of ${sleepTarget}h.`) : 'Good to see you.',
+      hl: topics || (sessTxt ? `Today: ${sessTxt}.` : null),
+      sub: sub([b.recovery != null ? `Recovery ${Math.round(b.recovery)}` : null, b.hrv != null ? `HRV ${Math.round(b.hrv)} ms` : null, b.steps != null ? `${Math.round(b.steps).toLocaleString()} steps` : null, exams]) };
+    case 'whoop': return {
+      ctx: 'last night and today',
+      title: b.recovery != null ? `Recovery is ${Math.round(b.recovery)}.` : (sleep ? `Slept ${sleep}.` : 'Health'),
+      hl: sub([b.hrv != null ? `HRV ${Math.round(b.hrv)} ms` : null, b.restingHr != null ? `resting HR ${Math.round(b.restingHr)}` : null]).replace(' / ', ', ') + (b.hrv != null || b.restingHr != null ? '.' : ''),
+      sub: sub([sleep ? `Sleep ${sleep}` : null, b.sleepScore != null ? `score ${Math.round(b.sleepScore)}` : null, b.stress != null ? `Stress ${Math.round(b.stress)}` : null, b.energyBankNow != null ? `Energy ${b.energyBankNow}%` : null]) };
+    case 'training': { const km = (() => { try { return _heroWeekRunKm(ds); } catch { return null; } })(); const done = planned.filter(p => p.done).length; return {
+      ctx: 'this week',
+      title: sessTxt ? `Today: ${sessTxt}.` : 'Rest day today.',
+      hl: km != null ? `${km.toFixed(1)} km run this week.` : null,
+      sub: sub([planned.length ? `${done} of ${planned.length} sessions done` : null, (tr.stravaActivities || []).length ? `${tr.stravaActivities.length} activit${tr.stravaActivities.length === 1 ? 'y' : 'ies'} logged today` : null]) }; }
+    case 'medicine': return {
+      ctx: 'UKMLA',
+      title: osceIn > 0 ? `${osceIn} days to the OSCE.` : aktIn > 0 ? `${aktIn} days to the AKT.` : 'UKMLA',
+      hl: topics,
+      sub: sub([rev.day ? rev.day.replace(/ · .*$/, '') : null, rev.catchUpOutstanding ? `${rev.catchUpOutstanding} items to catch up` : null, aktIn > 0 && osceIn > 0 ? `AKT in ${aktIn} days` : null]) };
+    case 'planner': { const t = r.tasks || {}; const open = (() => { try { return getTasks().filter(x => !x.done).length; } catch { return null; } })(); return {
+      ctx: 'tasks', title: open != null ? `${open} open task${open === 1 ? '' : 's'}.` : 'Tasks',
+      hl: (t.openCritical || []).length ? `${t.openCritical.length} critical.` : null,
+      sub: sub([(t.doneToday || []).length ? `${t.doneToday.length} done today` : null, (t.overdue || []).length ? `${t.overdue.length} overdue` : null]) }; }
+    case 'habits': { const h = r.habits || {}; const n = (h.done || []).length, tot = n + (h.missed || []).length; return {
+      ctx: 'today', title: tot ? `${n} of ${tot} habits done.` : 'Habits',
+      hl: tot && n === tot ? 'Clean sweep.' : null,
+      sub: (h.missed || []).length ? 'Still to do: ' + h.missed.slice(0, 4).join(', ') + (h.missed.length > 4 ? '…' : '') : '' }; }
+    case 'calendar': { const now = new Date().toTimeString().slice(0, 5); const next = (r.calendar || []).find(l => l.slice(6, 11) > now); return {
+      ctx: 'today', title: next ? `Next: ${next.slice(12).replace(/ \([^)]*\)$/, '')}` : 'Nothing else today.', hl: next ? `at ${next.slice(0, 5)}.` : null, sub: `${(r.calendar || []).length} event${(r.calendar || []).length === 1 ? '' : 's'} today` }; }
+    case 'food': { const d = r.diet || {}; return d.paused ? { ctx: 'nutrition', title: 'Food tracking is paused.', hl: null, sub: 'Turn it back on from the Habits list' } : {
+      ctx: 'nutrition', title: d.kcal != null ? `${d.kcal.toLocaleString()} kcal so far.` : 'Nothing logged yet.', hl: d.kcalTarget ? `Target ${d.kcalTarget.toLocaleString()}.` : null,
+      sub: sub([d.protein != null ? `${Math.round(d.protein)} g protein${d.proteinTarget ? ` of ${d.proteinTarget}` : ''}` : null]) }; }
+    default: { const btn = document.querySelector(`.tab-nav .tab-btn[data-tab="${tab}"] .tab-lbl`); return { ctx: '', title: btn ? btn.textContent.trim() + '.' : '', hl: null, sub: '' }; }
+  }
+}
+function renderPageHero(tab) {
+  tab = tab || (document.querySelector('.tab-nav .tab-btn.active') || {}).dataset?.tab || 'dashboard';
+  const pane = document.getElementById('tab-' + tab); if (!pane) return;
+  let el = pane.querySelector(':scope > .page-hero');
+  if (!el) { el = document.createElement('div'); el.className = 'page-hero'; pane.insertBefore(el, pane.firstChild); }
+  let c; try { c = pageHeroContent(tab); } catch (e) { console.warn('hero', e); return; }
+  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  el.innerHTML = `<div class="ph-date">${date}${c.ctx ? ' / ' + escHtml(c.ctx) : ''}</div>
+    <div class="ph-title">${escHtml(c.title || '')}${c.hl ? ` <span class="ph-hl">${escHtml(c.hl)}</span>` : ''}</div>
+    ${c.sub ? `<div class="ph-sub">${escHtml(c.sub)}</div>` : ''}`;
+}
+document.querySelectorAll('.tab-nav .tab-btn').forEach(b => b.addEventListener('click', () => setTimeout(() => renderPageHero(b.dataset.tab), 50)));
+setTimeout(() => renderPageHero(), 1500);
+setInterval(() => { try { renderPageHero(); } catch {} }, 60000);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TASK 5 — Sleep + HRV Correlation Chart
