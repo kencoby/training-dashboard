@@ -658,6 +658,17 @@ html.glass [style*="#F0E1D2"]{border-color:rgba(255,255,255,.09)!important}
 html.glass [style*="background:#F0E1D2"]{background:rgba(255,255,255,.09)!important}
 html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
 @media (max-width:640px){html.glass .ov-wk{grid-template-columns:1fr!important;gap:8px!important}html.glass .ov-wkd{display:grid!important;grid-template-columns:64px 1fr;grid-auto-flow:row;align-items:center;column-gap:10px}html.glass .ov-wkd>div:first-child{display:none!important}html.glass .ov-wkd>div:nth-child(2){grid-row:span 3}}
+
+/* Today in detail: cleaner in glass */
+.hd-fold>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;padding:2px 0;flex-wrap:wrap}
+.hd-fold>summary::-webkit-details-marker{display:none}
+.hd-fold-s{font-size:12.5px;color:var(--text-muted);flex:1}
+.hd-fold-i{margin-left:6px;transition:transform .15s;color:var(--text-faint);font-size:16px}
+.hd-fold[open] .hd-fold-i{transform:rotate(90deg)}
+.hd-fold-b{padding-top:8px}
+html.glass #home-readiness-card,html.glass #home-load-card,html.glass #home-balance-card,html.glass #home-stat-row>div:nth-child(2),html.glass #readiness-chip{display:none!important}
+html.glass .hd-col-h{font-size:15px!important;text-transform:none!important;letter-spacing:0!important;color:var(--text)!important;font-weight:600!important}
+html.glass .home-2col .card{border-radius:22px}
 </style>
 </head>
 <body>
@@ -786,6 +797,7 @@ html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
 
   <!-- Training: own column on wide screens, top of the right column otherwise -->
   <div class="card home-training-col" style="padding:12px 14px;overflow-x:hidden;overflow-y:auto;min-height:0">
+    <div class="lbl hd-col-h" style="margin-bottom:8px">Training and day</div>
     <div id="home-suggestion"></div>
     <div id="training-todo"></div>
     <div id="home-life" style="margin-top:12px;padding-top:12px;border-top:1px solid #FBF1E7"></div>
@@ -794,7 +806,7 @@ html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
 
   <!-- Habits -->
   <div class="card home-tasks-col" style="padding:12px 14px;overflow-x:hidden;overflow-y:auto;min-height:0">
-    <div class="lbl" style="margin-bottom:8px">Daily <span style="font-size:10px;color:#bbb;text-transform:none;letter-spacing:0;font-weight:500">— resets midnight</span></div>
+    <div class="lbl hd-col-h" style="margin-bottom:8px">Habits <span style="font-size:10px;color:#bbb;text-transform:none;letter-spacing:0;font-weight:500">resets at midnight</span></div>
     <div id="mood-row"></div>
     <div id="habit-list"></div>
     <div id="journal-prompt"></div>
@@ -3465,9 +3477,8 @@ function renderHomeFocus() {
       const ticked = getUkmlaProgress()[ds] || [];
       const groups = ukmlaGroups(day);
       const total = groups.reduce((n, g) => n + g.items.length, 0), done = ticked.filter(Boolean).length;
-      html += lbl(`📚 Today's revision <span style="font-weight:500;text-transform:none;letter-spacing:0;color:#bbb">${done}/${total}</span>`);
-      html += `<div style="font-size:12px;font-weight:600;margin-bottom:4px">${escHtml(day.label)}</div>`;
-      html += ukmlaDayStepsHtml(ds);
+      html += `<div style="margin-top:12px">` + _fold('revision', `<span style="font-size:11px;color:#A6937F;font-weight:600;text-transform:uppercase;letter-spacing:.05em">Today's revision</span><span class="hd-fold-s">${done} of ${total} ticked</span>`,
+        `<div style="font-size:12px;font-weight:600;margin-bottom:4px">${escHtml(day.label)}</div>` + ukmlaDayStepsHtml(ds)) + `</div>`;
     }
   } catch {}
   el.innerHTML = html ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #FBF1E7">${html}</div>` : '';
@@ -4707,7 +4718,8 @@ function renderHabits() {
   let lastGroup = null;
   setTimeout(() => {
     const hl = document.getElementById('habit-list'); if (!hl) return;
-    const note = document.createElement('div');
+    hl.querySelectorAll('.fw-pause-note').forEach(n => n.remove());
+    const note = document.createElement('div'); note.className = 'fw-pause-note';
     note.style.cssText = 'font-size:11px;color:var(--text-muted);margin-top:10px';
     note.innerHTML = foodWeightPaused()
       ? '⏸ Weigh-in and calorie/protein tracking are paused. <a href="#" onclick="setFoodWeightPaused(false);return false" style="color:var(--accent-text)">Turn back on</a>'
@@ -5641,12 +5653,13 @@ function todayPlanHtml(ds, isToday, labelStyle, rowStyle) {
   const notes = isToday ? _weatherNotes(ds) : [];
   const shift = plan.blocks.find(b => b.type === 'shift');
   const extras = [];
-  try { getTasks().filter(t => !t.done && t.priority === 'waiting' && t.checkOn && t.checkOn <= ds).forEach(t => extras.push(`🔔 Check back on: <strong>${escHtml(t.text)}</strong>${t.waitingSince ? ` <span style="color:#A6937F">(waiting since ${_topDateLabel(t.waitingSince)})</span>` : ''}`)); } catch {}
-  if (new Date(ds + 'T12:00:00').getDay() === 0) extras.push('🪴 Sunday reminder: check the plants.');
+  const anytime = [];
+  try { getTasks().filter(t => !t.done && t.priority === 'waiting' && t.checkOn && t.checkOn <= ds).forEach(t => anytime.push(`🔔 Check back on: <strong>${escHtml(t.text)}</strong>${t.waitingSince ? ` <span style="color:#A6937F">(waiting since ${_topDateLabel(t.waitingSince)})</span>` : ''}`)); } catch {}
+  if (new Date(ds + 'T12:00:00').getDay() === 0) anytime.push('Check the plants');
   if (shift) extras.push(`🏥 ${escHtml(shift.title.split(' - ')[0])} shift today (${escHtml(shift.note || '')}).${typeof lfShiftOn === 'function' && lfShiftOn(ds) ? ' Shift mode: hard training made easier, revision capped at 1h, no walking pad.' : ''}`);
   if (isToday) {
     const sl = _sleepFor(ds);
-    if (sl) extras.push(`😴 Slept ${fmtHrsMin(sl.hrs)}${sl.wakeMin != null ? `, up at ${_hm(sl.wakeMin)}` : ''}${sl.hrs < 6 ? ' — hard sessions swapped to easier versions today.' : '.'}`);
+    if (sl && sl.hrs < 6) extras.push(`😴 Slept ${fmtHrsMin(sl.hrs)}: hard sessions swapped to easier versions today.`);
     const sb = sleepByFor(ds);
     extras.push(sb.by < sb.target
       ? `😴 Asleep by ${_hm(sb.by)} tonight ${sb.payback && sb.by === sb.target - 30 ? 'to pay back sleep debt' : `for ${SLEEP_NEED_HOURS}h before tomorrow's ${_hm(sb.wake)} wake`} (${_hm(sb.target)} at the latest).`
@@ -5659,6 +5672,7 @@ function todayPlanHtml(ds, isToday, labelStyle, rowStyle) {
     ${isToday && typeof lfNowHtml === 'function' ? lfNowHtml(ds) : ''}
     ${[...notes, ...extras].map(n => `<div style="${rowStyle};align-items:flex-start"><span>${n}</span></div>`).join('')}
     <div style="margin-top:6px">${planBlocksHtml(shown, { compact: true, nowMin: isToday ? nowMin : null }) || '<div class="sub">Nothing left planned today.</div>'}</div>
+    ${anytime.length ? `<div class="plan-anytime" style="display:flex;gap:10px;align-items:baseline;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.08);font-size:13px"><span style="font-size:11px;color:#A6937F;font-weight:600;min-width:62px">Anytime</span><span>${anytime.join(' · ')}</span></div>` : ''}
     ${!plan.hasCal ? '<div class="sub" style="margin-top:4px;color:#bbb">Calendar not synced — placement, shifts and tutoring are missing from this plan.</div>' : ''}`;
 }
 
@@ -12597,14 +12611,6 @@ function renderDailyBriefing() {
   // state so that info isn't lost, without repeating the same session list twice.
   const sessions = getTodaysSessions(viewDate);
   const todayDateStr = viewDate.toLocaleDateString('en-CA');
-  if (_briefingCall) {
-    const callCls = {easy:'b-sage',moderate:'b-amber',hard:'b-red'}[_briefingCall.lvl];
-    const lvlLabel = _briefingCall.lvl.charAt(0).toUpperCase() + _briefingCall.lvl.slice(1);
-    sections.push(`<div style="${sectionStyle}"><div style="${labelStyle}">🏋️ Training</div><div style="${rowStyle}"><span class="badge ${callCls}" style="font-size:10px;padding:2px 7px">${lvlLabel} intensity</span></div></div>`);
-  } else if (!sessions.length) {
-    sections.push(`<div style="${sectionStyle}"><div style="${labelStyle}">🏋️ Training</div><div style="font-size:13px;color:#A6937F">Rest day 😴</div></div>`);
-  }
-
   // ── Today's plan: schedule, weather notes, tasks that fit ──────────────
   if (typeof planDay === 'function') {
     try {
@@ -12706,7 +12712,7 @@ function renderDailyBriefing() {
       if (typeof getDayEvents === 'function' && getDayEvents(ds).some(e => e.kind === 'shift')) nextShifts++;
     }
 
-    let recapHtml = `<div style="${labelStyle}">📊 Weekly review</div>`;
+    let recapHtml = '';
     recapHtml += `<div style="${rowStyle}">🏃 <span>Training: <strong>${doneN}/${planned}</strong> planned sessions done · ${runKm.toFixed(1)} km run</span></div>`;
     if (wr && wr.prev != null) recapHtml += `<div style="${rowStyle}">⚖️ <span>Weight: ${wr.now.toFixed(1)}kg 7-day avg, <strong style="color:${wr.color}">${wr.kgPerWk > 0 ? '+' : ''}${wr.kgPerWk.toFixed(2)}kg</strong> on last week</span></div>`;
     if (uTotal) recapHtml += `<div style="${rowStyle}">📚 <span>UKMLA: <strong>${uDone}/${uTotal}</strong> items done</span></div>`;
@@ -12776,7 +12782,7 @@ function renderDailyBriefing() {
     const nextTops = getTasks().filter(t => t.priority === 'top' && !t.done && t.forDate && nextDays.includes(t.forDate)).sort((a, b) => a.forDate.localeCompare(b.forDate));
     recapHtml += `<div style="${rowStyle}">🎯 <span>${nextTops.length ? `Top priorities: ${nextTops.map(t => `${escHtml(t.text)} · ${_topDateLabel(t.forDate)}`).join(', ')}` : 'No top priorities scheduled yet — set them in Tasks'}</span></div>`;
     try { recapHtml += `<div style="margin-top:10px">${lfGoalsHtml(lfWeekStart(_lfDay(todayDateStr, 1)), labelStyle, '🎯 Goals for next week')}</div>`; } catch {}
-    midSections.unshift(`<div style="${sectionStyle}">${recapHtml}</div>`);
+    midSections.unshift(`<div style="${sectionStyle}">${_fold('weekly', `<span style="${labelStyle};margin:0">Weekly review</span><span class="hd-fold-s">${doneN}/${planned} sessions · ${runKm.toFixed(1)} km${uTotal ? ` · UKMLA ${uDone}/${uTotal}` : ''}</span>`, recapHtml)}</div>`);
   }
   try { const hl = document.getElementById('home-life'); if (hl) hl.innerHTML = midSections.join(''); } catch {}
 
@@ -16775,19 +16781,25 @@ function lfReminderTick() {
 }
 function lfStartReminders() { if (window._lfRemTimer) return; window._lfRemTimer = setInterval(lfReminderTick, 60000); setTimeout(lfReminderTick, 5000); }
 
+
+// Foldable section that remembers whether you left it open
+function _fold(key, summary, body) {
+  let open = false; try { open = localStorage.getItem('fold_' + key) === '1'; } catch {}
+  return `<details class="hd-fold"${open ? ' open' : ''} ontoggle="try{localStorage.setItem('fold_${key}',this.open?'1':'0')}catch{}"><summary>${summary}<span class="hd-fold-i">›</span></summary><div class="hd-fold-b">${body}</div></details>`;
+}
 // ── Home section: status, energy, strain target, check-in, end day, goals, ask ──
 function lfHomeHtml(ds, isToday, labelStyle, sectionStyle) {
   const parts = [];
   const now = _lfNowMin();
   const st = lfStatusOn(ds), T = lfStatusTypes();
   if (isToday) parts.push(dhPanelHtml());
-  parts.push(`<div style="${sectionStyle}">
-    <div style="${labelStyle};display:flex;align-items:center;gap:8px">⚡ Today's energy <span style="margin-left:auto;text-transform:none;letter-spacing:0">${lfStatusChipHtml()}</span></div>
-    ${st ? `<div style="font-size:12px;color:#8A5A00;background:#FFF7E0;border-radius:8px;padding:5px 8px;margin-bottom:6px">${T[st.type].emoji} ${T[st.type].label}: ${T[st.type].note}.</div>` : ''}
+  { let stx = ''; try { const t = lfStrainTarget(ds); if (isToday && t) stx = ` · strain <b>${(t.strain || 0).toFixed(1)}</b> of ${t.range[0]}–${t.range[1]}`; } catch {}
+  parts.push(`<div style="${sectionStyle}">${_fold('energy', `<span style="${labelStyle};margin:0">Energy and strain</span><span class="hd-fold-s">${stx.replace(/^ · /, '')}</span><span style="margin-left:auto;text-transform:none;letter-spacing:0" onclick="event.stopPropagation()">${lfStatusChipHtml()}</span>`,
+    `${st ? `<div style="font-size:12px;color:#8A5A00;background:#FFF7E0;border-radius:8px;padding:5px 8px;margin-bottom:6px">${T[st.type].emoji} ${T[st.type].label}: ${T[st.type].note}.</div>` : ''}
     ${lfEnergyStripHtml(ds, isToday)}
     ${isToday ? lfFoodTimingHtml(ds) : ''}
-    ${isToday ? lfStrainBarHtml(ds) : ''}
-  </div>`);
+    ${isToday ? lfStrainBarHtml(ds) : ''}`)}
+  </div>`); }
   if (isToday && now >= 17 * 60) {
     const closed = _lfGet('shutdowns', {})[ds];
     const c = lfCheckinFor(ds);
@@ -16799,8 +16811,8 @@ function lfHomeHtml(ds, isToday, labelStyle, sectionStyle) {
   if (isToday) {
     const ws = lfWeekStart(ds);
     parts.push(`<div style="${sectionStyle}">${lfGoalsHtml(ws, labelStyle)}</div>`);
-    parts.push(`<div style="${sectionStyle}">${lfAskHtml(labelStyle)}
-      <div style="font-size:11px;color:#A6937F;margin-top:6px">${lfRemindersOn() ? `🔔 Reminders on (morning summary, 12:00 caffeine cut-off, end of day, wind-down) while the dashboard is open · <a href="javascript:void(0)" onclick="lfDisableReminders()" style="color:#A6937F">turn off</a>` : `<a href="javascript:void(0)" onclick="lfEnableReminders()" style="color:#7A6656;font-weight:600">🔔 Turn on reminders</a> — morning summary, 12:00 caffeine cut-off, end of day and wind-down notifications while the dashboard is open`}</div>
+    parts.push(`<div style="${sectionStyle}">${_fold('ask', `<span style="${labelStyle};margin:0">Ask your data</span><span class="hd-fold-s">questions about your sleep, recovery and training</span>`, lfAskHtml(labelStyle).replace(/^<div[^>]*>💬 Ask your data<\/div>/, '') + `
+      <div style="font-size:11px;color:#A6937F;margin-top:6px">${lfRemindersOn() ? `🔔 Reminders on (morning summary, 12:00 caffeine cut-off, end of day, wind-down) while the dashboard is open · <a href="javascript:void(0)" onclick="lfDisableReminders()" style="color:#A6937F">turn off</a>` : `<a href="javascript:void(0)" onclick="lfEnableReminders()" style="color:#7A6656;font-weight:600">🔔 Turn on reminders</a> — morning summary, 12:00 caffeine cut-off, end of day and wind-down notifications while the dashboard is open`}</div>`)}
     </div>`);
   }
   return parts.join('');
