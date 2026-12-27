@@ -8704,14 +8704,19 @@ function renderUkmlaCatchup() {
   oMissed.forEach(({ date, i }) => { const k = fam(i.sysName); (bySys[k] = bySys[k] || []).push({ osce: i, date, kind: 'osce' }); });
   const topicBody = Object.keys(bySys).sort((a, b) => (a === 'Mixed / other') - (b === 'Mixed / other') || bySys[b].length - bySys[a].length || a.localeCompare(b)).map(sys => {
     const its = bySys[sys].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-    const rows = its.map(it => it.osce
-      ? `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+    // the same topic missed on more than one day shows once; ticking it ticks every copy
+    const rev = [], seen = {};
+    its.filter(it => !it.osce).forEach(it => { const k = it.text + '|' + it.kind; if (seen[k]) { seen[k].refs.push([it.date, it.idx]); seen[k].dates.push(it.date); } else rev.push(seen[k] = { ...it, refs: [[it.date, it.idx]], dates: [it.date] }); });
+    const osce = its.filter(it => it.osce);
+    const revRows = rev.map(it => `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
+          <input type="checkbox" onchange='ukmlaTickMany(${JSON.stringify(it.refs)})' style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
+          <span>${escHtml(it.text)} <span style="color:#A6937F;font-size:11px">· ${it.kind === 'recap' ? 'recap · ' : ''}${it.dates.map(fmtDate).join(', ')}</span></span></label>`).join('');
+    const osceRows = osce.length ? `<div style="margin:6px 0 2px;padding:6px 10px;border-radius:8px;background:#E8F4F8">
+        <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;color:#3B6E80;margin-bottom:2px">🩺 OSCE stations</div>
+        ${osce.map(it => `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
           <input type="checkbox" onchange="osceToggle(${JSON.stringify(it.osce.k).replace(/"/g, '&quot;')},this.checked)" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
-          <span>🩺 ${escHtml(it.osce.text)}${it.osce.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#A6937F;font-size:11px">· OSCE ${escHtml(it.osce.g)} · ${fmtDate(it.date)}</span></span></label>`
-      : `<label style="display:flex;align-items:flex-start;gap:8px;padding:3px 0;font-size:13px;cursor:pointer">
-          <input type="checkbox" onchange="toggleUkmlaItem('${it.date}',${it.idx})" style="width:16px;height:16px;margin-top:2px;flex-shrink:0">
-          <span>${escHtml(it.text)} <span style="color:#A6937F;font-size:11px">· ${it.kind === 'recap' ? 'recap · ' : ''}${fmtDate(it.date)}</span></span></label>`).join('');
-    return `<div style="margin-bottom:8px"><div style="font-size:12px;font-weight:700;color:#7A6656;margin:10px 0 2px">${escHtml(sys)} <span style="font-weight:500;color:#A6937F">· ${its.length}</span></div>${rows}</div>`;
+          <span>${escHtml(it.osce.text)}${it.osce.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(it.osce.g)} · ${fmtDate(it.date)}</span></span></label>`).join('')}</div>` : '';
+    return `<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:#7A6656;margin:10px 0 2px">${escHtml(sys)} <span style="font-weight:500;color:#A6937F">· ${rev.length} topic${rev.length === 1 ? '' : 's'}${osce.length ? ` · ${osce.length} OSCE` : ''}</span></div>${revRows}${osceRows}</div>`;
   }).join('');
   const body = toggle + (view === 'topic' ? topicBody : pending.map(({ day, items }) => {
     let lastSubject;
@@ -8743,6 +8748,7 @@ function renderUkmlaCatchup() {
     <div class="accordion-body" id="ukmla-body-catchup">${body}</div>
   </div>`;
 }
+function ukmlaTickMany(refs) { (refs || []).forEach(([d, i]) => { try { toggleUkmlaItem(d, i); } catch {} }); }
 function setUkmlaCatchupView(v) {
   try { localStorage.setItem('ukmla_catchup_view', v); } catch {}
   const a = document.getElementById('acc-ukmla-catchup'), closed = a && a.classList.contains('closed');
