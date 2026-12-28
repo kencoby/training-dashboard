@@ -9881,20 +9881,23 @@ function setManual(dateStr, slot, val) {
   } catch {}
 })();
 // One-off (28 Dec 2026): the half marathon plan (Training → Half plan) replaces the day-by-day
-// calendar plan saved earlier that day — drop saved edits from 28 Dec to race day.
+// calendar plan saved earlier that day. Only entries that still match that old plan are dropped,
+// so edits made since (e.g. this week's 5K on Wed 30 Dec) survive. No push: the server is already clean.
+const _OLD_CAL_PLAN_20261228 = {"m":{"2026-12-29":{"eve":null},"2027-01-01":{"pm":null},"2027-01-05":{"eve":null}},"o":{"2026-12-28":{"am":"Easy Run 🏃","pm":"Push 💪"},"2026-12-29":{"am":"Threshold 3×2k @4:11 🏃","pm":"Pull 💪","eve":"REST"},"2026-12-30":{"am":"Easy 6k 🏃","pm":"Legs A 💪"},"2026-12-31":{"am":"Easy 5k + strides 🏃","pm":"1RM Bench 💪"},"2027-01-01":{"am":"REST","pm":"Legs B (light) 💪"},"2027-01-02":{"am":"REST","pm":"REST"},"2027-01-03":{"am":"Long 15k 🏃","pm":"REST"},"2027-01-04":{"am":"Easy Run 🏃","pm":"Push 💪"},"2027-01-05":{"am":"Threshold 4×1k @4:11 🏃","pm":"Pull 💪","eve":"REST"},"2027-01-06":{"am":"Easy 5k 🏃","pm":"Legs A 💪"},"2027-01-07":{"am":"Easy 5k + strides 🏃","pm":"Upper 💪"},"2027-01-08":{"am":"5K Time Trial 🏁","pm":"Legs B (light) 💪"},"2027-01-09":{"am":"REST","pm":"REST"},"2027-01-10":{"am":"Long 12k 🏃","pm":"REST"},"2027-01-11":{"am":"Easy Run 🏃","pm":"Push 💪"},"2027-01-12":{"am":"Threshold 2×3k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-01-13":{"am":"Easy 5k 🏃","pm":"Legs A (light) 💪"},"2027-01-14":{"am":"Race pace 2×2k @4:15 🏃","pm":"Upper 💪"},"2027-01-15":{"am":"Easy 4k 🏃","pm":"Legs B 💪"},"2027-01-16":{"am":"REST","pm":"REST"},"2027-01-17":{"am":"Long 13k easy 🏃","pm":"REST"},"2027-01-18":{"am":"REST","pm":"REST"},"2027-01-19":{"am":"Tempo 5k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-01-20":{"am":"Easy 6k 🏃","pm":"Legs A (light) 💪"},"2027-01-21":{"am":"Race pace 2×2.5k @4:15 🏃","pm":"Upper 💪"},"2027-01-22":{"am":"Easy 4k 🏃","pm":"Legs B 💪"},"2027-01-23":{"am":"REST","pm":"REST"},"2027-01-24":{"am":"Long 16k 🏃","pm":"REST"},"2027-01-25":{"am":"REST","pm":"Push 💪"},"2027-01-26":{"am":"Tempo 6k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-01-27":{"am":"Easy 6k 🏃","pm":"Legs A (light) 💪"},"2027-01-28":{"am":"Race pace 3×2k @4:15 🏃","pm":"Upper 💪"},"2027-01-29":{"am":"Easy 4k 🏃","pm":"Legs B 💪"},"2027-01-30":{"am":"REST","pm":"REST"},"2027-01-31":{"am":"Long 16k 🏃","pm":"REST"},"2027-02-01":{"am":"Easy 6k 🏃","pm":"Push (light) 💪"},"2027-02-02":{"am":"REST","pm":"REST"},"2027-02-03":{"am":"REST","pm":"REST"},"2027-02-04":{"am":"Race pace 2×3k @4:15 🏃","pm":"Upper (light) 💪"},"2027-02-05":{"am":"Easy 5k 🏃","pm":"Legs B (light) 💪"},"2027-02-06":{"am":"REST","pm":"REST"},"2027-02-07":{"am":"Long 14k 🏃","pm":"REST"},"2027-02-08":{"am":"REST","pm":"Push 💪"},"2027-02-09":{"am":"Threshold 2×4k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-02-10":{"am":"Easy 6k 🏃","pm":"Legs A (light) 💪"},"2027-02-11":{"am":"Race pace 3×2k @4:15 🏃","pm":"Upper 💪"},"2027-02-12":{"am":"Easy 5k 🏃","pm":"Legs B 💪"},"2027-02-13":{"am":"REST","pm":"REST"},"2027-02-14":{"am":"Long 18k 🏃","pm":"REST"},"2027-02-15":{"am":"REST","pm":"Push 💪"},"2027-02-16":{"am":"Threshold 3×3k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-02-17":{"am":"Easy 6k 🏃","pm":"Legs A (light) 💪"},"2027-02-18":{"am":"Race pace 2×3k @4:15 🏃","pm":"Upper 💪"},"2027-02-19":{"am":"Easy 5k 🏃","pm":"Legs B 💪"},"2027-02-20":{"am":"REST","pm":"REST"},"2027-02-21":{"am":"Long 18k (last 4k @4:15) 🏃","pm":"REST"},"2027-02-22":{"am":"REST","pm":"Push 💪"},"2027-02-23":{"am":"Tempo 8k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-02-24":{"am":"Easy 7k 🏃","pm":"Legs A (light) 💪"},"2027-02-25":{"am":"Race pace 3×2k @4:15 🏃","pm":"Upper 💪"},"2027-02-26":{"am":"Easy 6k 🏃","pm":"Legs B 💪"},"2027-02-27":{"am":"REST","pm":"REST"},"2027-02-28":{"am":"Long 20k 🏃","pm":"REST"},"2027-03-01":{"am":"REST","pm":"Push 💪"},"2027-03-02":{"am":"Threshold 3×2k @4:11 🏃","pm":"Pull (optional) 💪"},"2027-03-03":{"am":"Easy 6k 🏃","pm":"Legs A (light) 💪"},"2027-03-04":{"am":"Race pace 3×1.5k @4:15 🏃","pm":"Upper 💪"},"2027-03-05":{"am":"Easy 4k 🏃","pm":"Legs B 💪"},"2027-03-06":{"am":"REST","pm":"REST"},"2027-03-07":{"am":"Long 16k (2×3k @4:15) 🏃","pm":"REST"},"2027-03-08":{"am":"REST","pm":"Push (half volume) 💪"},"2027-03-09":{"am":"Threshold 4×1k @4:11 🏃","pm":"Pull (light) 💪"},"2027-03-10":{"am":"Easy 5k 🏃","pm":"Legs A (light) 💪"},"2027-03-11":{"am":"Race pace 2×2k @4:15 🏃","pm":"Upper (light) 💪"},"2027-03-12":{"am":"Easy 4k 🏃","pm":"REST"},"2027-03-13":{"am":"REST","pm":"REST"},"2027-03-14":{"am":"Long 13k easy 🏃","pm":"REST"},"2027-03-15":{"am":"REST","pm":"Push (light) 💪"},"2027-03-16":{"am":"Race pace 2×1.5k @4:15 🏃","pm":"REST"},"2027-03-17":{"am":"Easy 5k 🏃","pm":"REST"},"2027-03-18":{"am":"Easy 4k + strides 🏃","pm":"REST"},"2027-03-19":{"am":"REST","pm":"REST"},"2027-03-20":{"am":"Shakeout 3k + strides 🏃","pm":"REST"},"2027-03-21":{"am":"HALF MARATHON 21.1k @4:15 🏃","pm":"REST"}}};
 (function clearOverrides20261228() {
   try {
-    if (localStorage.getItem('ov_cleanup_2026_12_28')) return;
-    const kill = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i);
-      const m = k && k.match(/^training_(?:overrides|manual)_(\d{4}-\d{2}-\d{2})$/);
-      if (m && m[1] >= '2026-12-28' && m[1] <= '2027-03-21') kill.push(k); }
-    kill.forEach(k => localStorage.removeItem(k));
+    if (localStorage.getItem('ov_cleanup_2026_12_28b')) return;
+    const same = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; } };
+    for (const [g, pre] of [['o', 'training_overrides_'], ['m', 'training_manual_']]) {
+      for (const [d, val] of Object.entries(_OLD_CAL_PLAN_20261228[g] || {})) {
+        let cur = null; try { cur = JSON.parse(localStorage.getItem(pre + d)); } catch {}
+        if (cur && same(cur, val)) localStorage.removeItem(pre + d);
+      }
+    }
     try { const raw = JSON.parse(localStorage.getItem('calendar_overrides') || 'null');
-      if (raw) { ['manual', 'overrides'].forEach(g => Object.keys(raw[g] || {}).forEach(d => { if (d >= '2026-12-28' && d <= '2027-03-21') delete raw[g][d]; }));
+      if (raw) { for (const [g, k] of [['o', 'overrides'], ['m', 'manual']]) for (const [d, val] of Object.entries(_OLD_CAL_PLAN_20261228[g] || {})) if (raw[k] && same(raw[k][d], val)) delete raw[k][d];
         localStorage.setItem('calendar_overrides', JSON.stringify(raw)); } } catch {}
-    localStorage.setItem('ov_cleanup_2026_12_28', '1');
-    setTimeout(() => { try { syncPush('calendar_overrides', buildCalendarOverridesObj()); } catch {} }, 3000);
+    localStorage.setItem('ov_cleanup_2026_12_28b', '1');
   } catch {}
 })();
 function getOverrides(dateStr) {
