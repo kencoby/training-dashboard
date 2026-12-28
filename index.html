@@ -674,6 +674,8 @@ html.glass .home-2col .card{border-radius:22px}
 .hm-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 @media (max-width:900px){.hm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.hm-grid{grid-template-columns:1fr}}
+html.glass [style*="background:#EEF6FF"]{background:rgba(96,165,250,.12)!important;border:1px solid rgba(96,165,250,.25)}
+html.glass [style*="color:#1e40af"]{color:#93C5FD!important}
 </style>
 </head>
 <body>
@@ -4645,40 +4647,45 @@ function delSauna(id) { _saveSaunaLog(getSaunaLog().filter(x => x.id !== id)); }
 const HM_START = '2026-12-28', HM_RACE = '2027-03-21';
 const HM_PACES = [['Easy', '5:15–5:45/km, able to chat'], ['Steady', '4:45–5:00/km'], ['Threshold (T)', '4:10–4:15/km'], ['Hard 1 km reps', '3:50–3:55/km'], ['Half marathon (HM)', '4:16–4:22/km']];
 const HM_WEEKS = (() => {
-  const R = (name, min, detail, q) => ({ t: 'run', name, min, detail, q: !!q });
+  const EZ = 5.5, T = 4.2, JOG = 6.5;
+  const R = (name, min, detail, q, km, work) => ({ t: 'run', name, min, detail, q: !!q, km: km != null ? +km.toFixed(1) : +(min / EZ).toFixed(1), work });
+  // threshold-day km: 20 min easy either side + work at T (or another pace) + jogs
+  const tKm = (workMin, jogMin, pace) => 20 / EZ + workMin / (pace || T) + jogMin / JOG;
+  // long run with a fast finish
+  const lKm = (min, fastMin, pace) => (min - fastMin) / EZ + fastMin / pace;
   const G = (name, min, detail) => ({ t: 'gym', name, min, detail });
   const B = (name, min, detail) => ({ t: 'ride', name, min, detail });
   const rest = [{ t: 'rest', name: 'Rest' }];
   const wu = d => `10 min easy, ${d}, 10 min easy`;
-  const tue = [null, null, ['6 × 5 min T, 60 s jog', 55], ['4 × 8 min T, 75 s jog', 56], ['4 × 10 min T, 90 s jog', 65], ['4 × 10 min T, 90 s jog', 65], ['3 × 15 min T, 90 s jog', 68], ['3 × 10 min T, 90 s jog', 53], ['10 min T, 4 × 1 km hard (90 s jog), 10 min T', 62], ['3 × 15 min T, 60 s jog', 67], ['3 × 20 min at 4:15–4:20/km, 90 s jog', 83], ['3 × 16 min T, 60 s jog', 70]];
-  const sun = [null, null, ['Long run', 80, '80 min alternating 10 easy, 5 steady'], ['Long run', 105, '105 min easy. Practise 30–60 g carbs an hour'], ['Long run', 95, '95 min easy (OSCE week, no T finish). Practise carbs'], ['Long run', 120, '120 min easy. Practise carbs'], ['Long run', 105, '105 min easy (AKT week, no T finish). Practise carbs'], ['10K time trial', 81, '20 min easy, 10K flat out, 20 min easy. 40:30 or faster = sub-1:30; 40:31–41:30 = 1:30–1:32', true], ['Long run', 110, '110 min easy. Practise carbs'], ['Long run', 100, '100 min, last 35 at T. Practise carbs', true], ['Long run', 90, '90 min, last 45 at HM pace', true], ['Long run', 70, '70 min, last 30 at T', true]];
+  const tue = [null, null, ['6 × 5 min T, 60 s jog', 55, tKm(30, 5)], ['4 × 8 min T, 75 s jog', 56, tKm(32, 3.75)], ['4 × 10 min T, 90 s jog', 65, tKm(40, 4.5)], ['4 × 10 min T, 90 s jog', 65, tKm(40, 4.5)], ['3 × 15 min T, 90 s jog', 68, tKm(45, 3)], ['3 × 10 min T, 90 s jog', 53, tKm(30, 3)], ['10 min T, 4 × 1 km hard (90 s jog), 10 min T', 62, tKm(20, 7.5) + 4], ['3 × 15 min T, 60 s jog', 67, tKm(45, 2)], ['3 × 20 min at 4:15–4:20/km, 90 s jog', 83, tKm(60, 3, 4.29)], ['3 × 16 min T, 60 s jog', 70, tKm(48, 2)]];
+  const sun = [null, null, ['Long run', 80, '80 min alternating 10 easy, 5 steady', false, lKm(80, 25, 4.87)], ['Long run', 105, '105 min easy. Practise 30–60 g carbs an hour'], ['Long run', 95, '95 min easy (OSCE week, no T finish). Practise carbs'], ['Long run', 120, '120 min easy. Practise carbs'], ['Long run', 105, '105 min easy (AKT week, no T finish). Practise carbs'], ['10K time trial', 81, '20 min easy, 10K flat out, 20 min easy. 40:30 or faster = sub-1:30; 40:31–41:30 = 1:30–1:32', true, 10 + 40 / EZ], ['Long run', 110, '110 min easy. Practise carbs'], ['Long run', 100, '100 min, last 35 at T. Practise carbs', true, lKm(100, 35, T)], ['Long run', 90, '90 min, last 45 at HM pace', true, lKm(90, 45, 4.32)], ['Long run', 70, '70 min, last 30 at T', true, lKm(70, 30, T)]];
   const km = [null, null, 35, 40, 39, 50, 43, 41, 50, 51, 53, 43];
   const legs = w => w <= 6 ? ['Legs (heavy)', 55, 'Box squat, hip thrust, Bulgarian split squat, leg extension, calf press, hanging leg raise. 1–3 reps in reserve. About 6 h after the run'] : w === 7 ? ['Legs (half sets)', 30, 'Half the sets, same weights. Time-trial week'] : w <= 10 ? ['Legs (heavy, fewer sets)', 40, 'Keep the weights, a third fewer sets'] : ['Legs (last heavy)', 40, 'Last heavy legs before the race'];
   const lower = w => w <= 6 ? ['Lower (lighter)', 35, 'Iso lunge hold, single-leg RDL, step-up, hip abduction, standing calf raise, side plank. 3–4 reps in reserve'] : (w >= 8 && w <= 10) ? ['Lower (half)', 20, 'Half the sets'] : null;
   const weeks = [];
   weeks.push({ n: 1, label: '5K week', km: null, note: 'No leg sessions. If the 5K moves to Wednesday: Tuesday is 20 min easy + 4 × 20 s strides, and Pull moves to Thursday.', days: [
     [G('Push', 45, 'Or rest')],
-    [R('4 × 400 m', 35, wu('4 × 400 m at 3:45–3:50/km, 2 min rest'), true)],
+    [R('4 × 400 m', 35, wu('4 × 400 m at 3:45–3:50/km, 2 min rest'), true, 20 / 5.5 + 1.6 + 0.4, '4 × 400 m at 3:45–3:50/km, 2 min rest')],
     [G('Pull (light)', 40, 'Light, nothing to failure')],
-    [R('5K attempt', 45, 'Warm up well. 3:48 first km, then 3:47s for about 18:55. 11:22–11:25 at 3 km', true)],
+    [R('5K attempt', 45, 'Warm up well. 3:48 first km, then 3:47s for about 18:55. 11:22–11:25 at 3 km', true, 8.5)],
     [G('Upper', 40, 'Or rest')], rest, [R('Long easy', 78, '75–80 min easy')]] });
   for (let w = 2; w <= 11; w++) {
     const L = legs(w), Lo = lower(w);
     weeks.push({ n: w, label: w === 7 ? 'Time-trial week' : w === 11 ? 'Last heavy legs' : '', km: km[w], days: [
       [G('Push', 50, '1–3 reps in reserve')],
-      [R('Threshold', tue[w][1], wu(tue[w][0]), true), G(L[0], L[1], L[2])],
+      [R('Threshold', tue[w][1], wu(tue[w][0]), true, tue[w][2], tue[w][0]), G(L[0], L[1], L[2])],
       [(w >= 5 && w !== 6) ? R('Easy run', [7, 11].includes(w) ? 30 : 35, 'Easy, replaces the ride from week 5. Swap back to a 45 min ride if legs are heavy') : B('Easy ride', 45, w === 6 ? '45 min easy, or rest: AKT week' : '45 min easy'), G('Pull', 50, '1–3 reps in reserve')],
       [R('Easy run', ({ 3: 50, 4: 40, 8: 55, 9: 55, 10: 55 })[w] || 45, `${({ 3: 50, 4: 40, 8: 55, 9: 55, 10: 55 })[w] || 45} min easy`)].concat(Lo ? [G(Lo[0], Lo[1], Lo[2])] : []),
       [G('Upper', 40, 'Lighter than Push and Pull, mix of pressing and pulling')], rest,
-      [R(sun[w][0], sun[w][1], sun[w][2], sun[w][3])]] });
+      [R(sun[w][0], sun[w][1], sun[w][2], sun[w][3], sun[w][4])]] });
   }
   weeks.push({ n: 12, label: 'Race week', km: null, note: 'No legs, no ride.', days: [
     [G('Upper (light)', 35, 'Light, well away from failure')],
-    [R('Sharpener', 45, '15 min easy, 15 min T, 15 min easy', true)],
+    [R('Sharpener', 45, '15 min easy, 15 min T, 15 min easy', true, 30 / 5.5 + 15 / 4.2, '15 min T')],
     [G('Upper (light)', 35, 'Light')],
     [R('Easy + pick-ups', 35, '35 min easy including 5 × 1 min hard')], rest,
     [R('Shake-out', 20, '20 min easy')],
-    [R('HALF MARATHON', 92, 'Goal 1:30–1:32 (4:16–4:22/km), adjusted by the week 7 10K', true)]] });
+    [R('HALF MARATHON', 92, 'Goal 1:30–1:32 (4:16–4:22/km), adjusted by the week 7 10K', true, 21.1)]] });
   return weeks;
 })();
 let _hmWeekView = null;
@@ -9387,14 +9394,14 @@ function hmTemplateDay(ds) {
     const wk = HM_WEEKS[Math.floor(off / 7)]; if (!wk) return null;
     const ss = wk.days[off % 7].filter(x => x.t !== 'rest');
     const conv = x => {
-      const base = { title: x.name, text: x.detail ? `${x.name}: ${x.detail}` : x.name, dur: x.min, hm: true };
+      const base = { title: x.name, text: x.detail ? `${x.name}: ${x.detail}` : x.name, dur: x.min, hm: true, km: x.km, work: x.work, wu: x.q && x.work ? 1.8 : undefined, cd: x.q && x.work ? 1.8 : undefined };
       if (x.t === 'ride') return { ...base, type: 'Easy Ride', emoji: '🚴', tag: 'bike', intensity: 'easy' };
       if (x.t === 'gym') { const lower = /legs|lower/i.test(x.name);
         return { ...base, type: x.name, emoji: '💪', tag: lower ? 'lower' : 'upper', intensity: /heavy/i.test(x.name) && !/fewer|half/i.test(x.name) ? 'hard' : 'moderate' }; }
       const n = x.name;
-      if (/5K attempt/.test(n)) return { ...base, type: '5K Time Trial', emoji: '🏃', tag: 'run', intensity: 'hard', target: '18:55', pace: '3:47', km: 8 };
-      if (/10K time trial/i.test(n)) return { ...base, type: '10K Time Trial', emoji: '🏁', tag: 'run', intensity: 'hard', km: 14 };
-      if (/HALF MARATHON/.test(n)) return { ...base, type: 'Half Marathon', emoji: '🏁', tag: 'run', intensity: 'hard', km: 21.1 };
+      if (/5K attempt/.test(n)) return { ...base, type: '5K Time Trial', emoji: '🏃', tag: 'run', intensity: 'hard', target: '18:55', pace: '3:47' };
+      if (/10K time trial/i.test(n)) return { ...base, type: '10K Time Trial', emoji: '🏁', tag: 'run', intensity: 'hard' };
+      if (/HALF MARATHON/.test(n)) return { ...base, type: 'Half Marathon', emoji: '🏁', tag: 'run', intensity: 'hard' };
       if (/Threshold|Sharpener/.test(n)) return { ...base, type: 'Threshold Run', emoji: '🏃', tag: 'run', intensity: 'hard' };
       if (/Long/.test(n)) return { ...base, type: 'Long Run', emoji: '🏃', tag: 'run', intensity: x.q ? 'hard' : 'moderate' };
       if (/400/.test(n)) return { ...base, type: 'Intervals', emoji: '🏃', tag: 'run', intensity: 'hard' };
@@ -10343,7 +10350,7 @@ function runKmParts(ds, slot, s, ignoreEdits) {
     if (total == null) total = s.type === 'Long Run' ? 12 : 5;
     return { wu: 0, main: total, cd: 0, total, src: s.km != null || pl ? 'plan' : 'estimate', quality };
   }
-  let { wu, cd } = pl ? { wu: pl.wu, cd: pl.cd } : RUN_WU_CD_DEFAULT, main;
+  let { wu, cd } = s.wu != null ? { wu: s.wu, cd: s.cd } : pl ? { wu: pl.wu, cd: pl.cd } : RUN_WU_CD_DEFAULT, main;
   if (s.type === '5K Time Trial') { main = 5; if (total != null && total > 5) wu = cd = +((total - 5) / 2).toFixed(1); }
   else main = total != null ? Math.max(1, +(total - wu - cd).toFixed(1)) : 5;
   return { wu, main, cd, total: +(wu + main + cd).toFixed(1), src: total != null ? 'plan' : 'estimate', quality };
@@ -10431,8 +10438,8 @@ function renderPlannedRuns(rows) {
     const dur = easy ? (p.quality ? (p.wu + p.cd) * easy + (pace ? p.main * pace : p.main * easy * 0.8) : p.total * easy * (x.s.type === 'Long Run' ? 0.97 : 1)) : null;
     const disp = typeof sessionDisplay === 'function' ? sessionDisplay(x.s) : { emoji: x.s.emoji || '🏃', label: x.s.type };
     const actual = x.ds <= today ? _actualRunKm(x.ds) : 0;
-    let wk = null; try { wk = x.s.type !== '5K Time Trial' ? (getRunStructure(x.s.type, x.ds) || {}).title : null; } catch {}
-    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${paceStr}/km` : ''} + ${p.cd} cd` : (x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
+    let wk = null; try { wk = x.s.hm ? (x.s.work || null) : x.s.type !== '5K Time Trial' ? (getRunStructure(x.s.type, x.ds) || {}).title : null; } catch {}
+    const breakdown = p.quality ? `${p.wu} wu + <b>${p.main}</b> ${x.s.type === '5K Time Trial' ? 'TT' : wk ? `main (${escHtml(wk)}${/×/.test(wk) && !/hill/.test(wk) ? ' incl. recovery jogs' : ''})` : 'main'}${pace ? ` @ ${paceStr}/km` : ''} + ${p.cd} cd` : (x.s.hm && x.s.type === 'Long Run' ? escHtml((x.s.text || '').replace(/^[^:]*: /, '')) : x.s.type === 'Long Run' ? 'easy, Z2' : 'easy');
     const inp = (id, v, lbl) => `<label style="font-size:11px;color:#A6937F;display:flex;flex-direction:column;gap:2px">${lbl}<input id="rk-${id}-${x.ds}-${x.slot}" type="number" step="0.5" min="0" value="${v}" style="width:62px;border:1px solid #E5DACB;border-radius:6px;padding:3px 5px;font:inherit;font-size:13px"></label>`;
     const off = x.status === 'skipped' || x.status === 'missed';
     return `<div style="border-top:1px solid #F7ECDE;padding:7px 0;${x.done || off ? 'opacity:.6' : ''}">
