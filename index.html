@@ -4647,6 +4647,48 @@ function addSauna() {
 }
 function delSauna(id) { _saveSaunaLog(getSaunaLog().filter(x => x.id !== id)); }
 
+
+// ── Live paces and heart rates for the half plan ─────────────────────────────
+// Paces scale with your current 5K (Strava best effort, a logged run or the
+// manual PB), calibrated so a 19:13 gives the plan's own numbers. Race pace
+// follows the week 7 10K rule once a 10K is run from 8 Feb. HR from your zones.
+function hmTargets() {
+  const pb5 = (typeof get5kPbOverride === 'function' && get5kPbOverride()) || { time: 19 * 60 + 13 };
+  const v = _vdotFromRace(5000, pb5.time);
+  const p = m => _secPerKmAtVo2(v * m);
+  let tt = null;
+  try { const b = getRunPB('10km'); if (b && b.date >= '2027-02-08') tt = b; } catch {}
+  const hm = !tt ? [256, 262] : tt.time <= 40 * 60 + 30 ? [250, 256] : tt.time <= 41 * 60 + 30 ? [256, 262] : [262, 270];
+  const z = (() => { try { return getEffectiveHRZones(); } catch { return null; } })();
+  const hr = z ? { z2: Math.round(z[1].max), z3: [Math.round(z[2].min), Math.round(z[2].max)], z4: [Math.round(z[3].min), Math.round(z[3].max)], z5: Math.round(z[4].min) } : null;
+  return {
+    pb5, vdot: v, tt,
+    E: [p(0.65), p(0.585)], S: [p(0.74), p(0.69)], T: [p(0.865), p(0.85)], I: [p(0.957), p(0.944)], R: [p(0.985), p(0.97)], HM: hm,
+    hr, pred10k: (() => { let lo = 1500, hi = 4000; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; _vdotFromRace(10000, m) > v ? lo = m : hi = m; } return lo; })(),
+  };
+}
+const _pr = a => `${_fmtPace(a[0])}–${_fmtPace(a[1])}/km`;
+// What to aim for in one of the plan's runs, in words
+function hmSessionTarget(x) {
+  const P = hmTargets(), h = P.hr, n = x.name || x.title || '', d = x.detail || (x.text || '').replace(/^[^:]*: /, '');
+  const ez = `easy ${_pr(P.E)}${h ? `, HR under ${h.z2}` : ''}`;
+  const T = `threshold ${_pr(P.T)}${h ? `, HR ${h.z4[0]}–${h.z4[1]}` : ''}`;
+  const HM = `race pace ${_pr(P.HM)}`;
+  if (/5K attempt|5K Time Trial/i.test(n)) return `3:48 first km, then 3:47s for 18:55. Your current best ${_fmtPbTime ? _fmtPbTime(P.pb5.time) : ''} is ${_fmtPace(P.pb5.time / 5)}/km`;
+  if (/400/.test(n)) return `400s at ${_pr(P.R)}, full 2 min rest; warm-up and cool-down ${ez}`;
+  if (/10K time trial/i.test(n)) return `Even pace around ${_fmtPace(P.pred10k / 10)}/km (about ${_fmtPbTime(Math.round(P.pred10k))} on current fitness). 40:30 or faster = sub-1:30`;
+  if (/HALF MARATHON/i.test(n)) return `${HM}${h ? `, expect HR to drift from ${h.z4[0]} up into the 170s late on` : ''}`;
+  if (/Threshold|Sharpener/i.test(n)) {
+    if (/4:15–4:20/.test(d)) return `reps at ${_pr(P.HM)} (race pace), recoveries jog; warm-up ${ez}`;
+    if (/1 km hard/.test(d)) return `T blocks ${_pr(P.T)}, 1 km reps ${_pr(P.I)}${h ? ` (HR into ${h.z5}+)` : ''}; warm-up ${ez}`;
+    return `${T}. Warm-up and cool-down ${ez}. If HR passes ${h ? h.z4[1] : 'Z4'} before the last rep, ease off 5 s/km`;
+  }
+  if (/steady/.test(d)) return `${ez}; steady blocks ${_pr(P.S)}${h ? `, HR ${h.z3[0]}–${h.z3[1]}` : ''}`;
+  if (/at HM pace/.test(d)) return `${ez}, then ${HM}`;
+  if (/at T/.test(d)) return `${ez}, then ${T}`;
+  if (/pick-ups|1 min hard/.test(d)) return `${ez}; pick-ups at about ${_fmtPace(P.I[0])}/km`;
+  return ez;
+}
 // ── Half marathon plan (Phil's 12-week build to Sun 21 Mar 2027) ─────────────
 const HM_START = '2026-12-28', HM_RACE = '2027-03-21';
 const HM_PACES = [['Easy', '5:15–5:45/km, able to chat'], ['Steady', '4:45–5:00/km'], ['Threshold (T)', '4:10–4:15/km'], ['Hard 1 km reps', '3:50–3:55/km'], ['Half marathon (HM)', '4:16–4:22/km']];
@@ -4692,6 +4734,20 @@ const HM_WEEKS = (() => {
     [R('HALF MARATHON', 92, 'Goal 1:30–1:32 (4:16–4:22/km), adjusted by the week 7 10K', true, 21.1)]] });
   return weeks;
 })();
+
+// Easy-run efficiency: same effort, faster pace = aerobic fitness improving
+function _hmAerobicCheck() {
+  try {
+    const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [], now = Date.now();
+    const easy = (from, to) => acts.filter(a => a.sport_type === 'Run' && a.summary.avg_hr && (a.summary.distance || 0) >= 4000 && !_insIsHardAct(a) && (t => t >= now - from * 864e5 && t < now - to * 864e5)(new Date(a.start_local).getTime()));
+    const agg = l => { const d = l.reduce((n, a) => n + a.summary.distance, 0), t = l.reduce((n, a) => n + a.summary.moving_time, 0), hr = l.reduce((n, a) => n + a.summary.avg_hr * a.summary.moving_time, 0) / t; return { pace: t / (d / 1000), hr, n: l.length }; };
+    const a = easy(28, 0), b = easy(56, 28); if (a.length < 2) return '';
+    const A = agg(a), B = b.length >= 2 ? agg(b) : null;
+    const eff = x => 1000 / x.pace / x.hr * 1e4; // metres per heartbeat, scaled
+    const ch = B ? (eff(A) / eff(B) - 1) * 100 : null;
+    return `<div style="font-size:12px;color:var(--text-muted);margin-top:8px">Easy runs, last 4 weeks: <b style="color:var(--text)">${_fmtPace(A.pace)}/km at ${Math.round(A.hr)} bpm</b> (${A.n} runs)${B ? `, vs ${_fmtPace(B.pace)}/km at ${Math.round(B.hr)} bpm the 4 weeks before: <b style="color:${ch >= 0 ? '#4ADE80' : '#FBBF24'}">${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% efficiency</b>` : ''}</div>`;
+  } catch { return ''; }
+}
 let _hmWeekView = null;
 function hmWeekIndex(ds) { return Math.floor((new Date(ds + 'T12:00:00') - new Date(HM_START + 'T12:00:00')) / (7 * 864e5)); }
 function _hmDone(sess, ds) {
@@ -4742,7 +4798,8 @@ function renderHmPlan() {
           return `<div title="${escHtml(x.detail || '')}" style="border-left:3px solid ${C[x.t]};padding:2px 0 2px 8px;margin-bottom:9px;${miss ? 'opacity:.55' : ''}">
             <div style="display:flex;font-size:10.5px;color:var(--text-muted)"><span>${L[x.t]}</span><span style="margin-left:auto">${ok ? `<span style="color:#4ADE80;font-weight:700">✓ ${Math.round(done)}m</span>` : x.min ? `${x.min}m` : ''}</span></div>
             <div style="font-size:13px;font-weight:600;line-height:1.3">${escHtml(x.name)}</div>
-            ${x.detail ? `<div class="hm-det" style="font-size:11px;color:var(--text-muted);line-height:1.35;margin-top:2px">${escHtml(x.detail)}</div>` : ''}</div>`; }).join('')}</div>`; }).join('');
+            ${x.detail ? `<div class="hm-det" style="font-size:11px;color:var(--text-muted);line-height:1.35;margin-top:2px">${escHtml(x.detail)}</div>` : ''}
+            ${x.t === 'run' ? `<div style="font-size:11px;line-height:1.35;margin-top:3px;color:#93C5FD">${escHtml(hmSessionTarget(x))}</div>` : ''}</div>`; }).join('')}</div>`; }).join('');
     const anyEdit = wk.days.some((_, di) => edited(dateOf(wi, di)));
     return head + (wk.note && !anyEdit ? `<div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">${escHtml(wk.note)}</div>` : '') + `<div class="hm-grid">${cards}</div>`; };
   const v = _hmWeekView;
@@ -4753,7 +4810,8 @@ function renderHmPlan() {
     <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px">
       <div><div style="font-size:11px;color:var(--text-muted)">Fitness</div><div style="font-size:22px;font-weight:700">${ctl ?? '—'} <span style="font-size:12px;color:var(--text-muted);font-weight:500">CTL</span></div></div>
       <div><div style="font-size:11px;color:var(--text-muted)">Week</div><div style="font-size:22px;font-weight:700">${cur + 1} <span style="font-size:12px;color:var(--text-muted);font-weight:500">of 12</span></div></div>
-      <div style="flex:1;min-width:260px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">Paces</div><div style="font-size:12.5px;line-height:1.6">${HM_PACES.map(([a, b]) => `<span style="white-space:nowrap;margin-right:14px"><b>${a}</b> ${b}</span>`).join('')}</div></div>
+      <div style="flex:1;min-width:260px">${(() => { const P = hmTargets(), h = P.hr; const rows = [['Easy', _pr(P.E), h ? `HR under ${h.z2}` : ''], ['Steady', _pr(P.S), h ? `HR ${h.z3[0]}–${h.z3[1]}` : ''], ['Threshold', _pr(P.T), h ? `HR ${h.z4[0]}–${h.z4[1]}` : ''], ['1 km reps', _pr(P.I), h ? `HR ${h.z5}+` : ''], ['400s', _pr(P.R), ''], ['Race pace', _pr(P.HM), P.tt ? `from your ${_fmtPbTime(P.tt.time)} 10K` : 'goal until the week 7 10K']];
+        return `<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">Paces from your ${_fmtPbTime(P.pb5.time)} 5K${P.pb5.date ? ` (${new Date(P.pb5.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : ''}. They update when you run faster</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 16px;font-size:12.5px;line-height:1.55">${rows.map(([a, b, c]) => `<div><b>${a}</b> ${b}${c ? ` <span style="color:var(--text-muted)">${c}</span>` : ''}</div>`).join('')}</div>`; })()}${_hmAerobicCheck()}</div>
     </div>
     <div class="card" style="margin-top:18px;padding:16px 18px">
       <div style="display:flex;align-items:baseline"><div style="font-size:16px;font-weight:700">This week</div><div style="margin-left:auto;font-size:12px;color:var(--text-muted)">done so far vs planned</div></div>
@@ -9803,8 +9861,7 @@ function getRunStructure(type, dateStr) {
     if (r) {
       const detail = (r.text || '').replace(/^[^:]*: /, '');
       return { title: `${r.title} · ${r.km} km`, km: r.km, fromPlan: true, hm: true, idx: 0, count: 1,
-        steps: t => [[detail, ({ '5K Time Trial': 'Target 3:47/km for 18:55', 'Threshold Run': 'Threshold 4:10–4:15/km, easy parts 5:15–5:45/km', 'Intervals': 'Reps 3:45–3:50/km, easy parts 5:15–5:45/km', '10K Time Trial': 'Flat out: 40:30 or faster = sub-1:30 half', 'Half Marathon': 'Goal pace 4:16–4:22/km' })[r.type]
-          || (r.intensity === 'hard' ? 'Easy 5:15–5:45/km, then threshold 4:10–4:15 or HM 4:16–4:22/km for the finish' : `Easy 5:15–5:45/km, HR under ${t.z2Max} bpm`)]] };
+        steps: t => [[detail, (() => { const x = { name: r.title, detail }; const o = hmSessionTarget(x); return o.charAt(0).toUpperCase() + o.slice(1); })()]] };
     }
   } catch {}
   // Days in the dated plan use the plan's own run.
@@ -11203,7 +11260,7 @@ async function renderS6(acts, tokens) {
 //     missed (the Swansea Half GPS read 21.007 km, so no half best effort).
 // `current` on each PBS entry is filled from getRunPB() at render time.
 const PB_KNOWN = {
-  '5km':           { time: 19 * 60 + 24,          date: '2026-06-16' },
+  '5km':           { time: 19 * 60 + 13,          date: '2026-11-21' },
   '10km':          { time: 43 * 60 + 46,          date: '2026-06-07' },
   'Half Marathon': { time: 3600 + 35 * 60 + 14,   date: '2026-06-07' },
 };
