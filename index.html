@@ -10599,11 +10599,28 @@ function toggleSessionPopover(event, dateStr, slot, tag) {
   pop.dataset.date = dateStr;
   pop.dataset.slot = slot;
   pop.dataset.tag = tag || 'default';
+  if (pop.parentElement !== document.body) document.body.appendChild(pop); // escape card stacking contexts
   pop.innerHTML = _popStep1Html(dateStr, slot);
   pop.style.display = 'block';
-  pop.style.left = `${Math.min(event.clientX, window.innerWidth - 230)}px`;
-  pop.style.top = `${event.clientY + 10}px`;
+  const t = event.currentTarget || event.target;
+  pop._anchorEl = (t && t.getBoundingClientRect) ? t : null;
+  pop._anchor = pop._anchorEl ? pop._anchorEl.getBoundingClientRect() : { left: event.clientX, right: event.clientX, top: event.clientY, bottom: event.clientY };
+  _placeSessionPopover();
 }
+// Below the session if it fits, otherwise above; always fully on screen.
+function _placeSessionPopover() {
+  const pop = document.getElementById('session-popover'); if (!pop || pop.style.display === 'none' || !pop._anchor) return;
+  if (pop._anchorEl && pop._anchorEl.isConnected) pop._anchor = pop._anchorEl.getBoundingClientRect();
+  const a = pop._anchor, m = 8, vw = window.innerWidth, vh = window.innerHeight;
+  pop.style.zIndex = '10000'; pop.style.maxHeight = `${vh - 2 * m}px`; pop.style.overflowY = 'auto';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let top = a.bottom + 6;
+  if (top + h > vh - m) top = a.top - 6 - h >= m ? a.top - 6 - h : Math.max(m, vh - m - h);
+  pop.style.top = `${top}px`;
+  pop.style.left = `${Math.max(m, Math.min(a.left, vw - w - m))}px`;
+}
+window.addEventListener('scroll', () => { try { _placeSessionPopover(); } catch {} }, { passive: true });
+try { const _sp = document.getElementById('session-popover'); if (_sp && window.ResizeObserver) new ResizeObserver(() => _placeSessionPopover()).observe(_sp); } catch {}
 
 function popoverDone(dateStr, slot) {
   setManual(dateStr, slot, 'done');
@@ -10631,7 +10648,7 @@ function popoverUndo(dateStr, slot) {
 
 function popoverBackTo1() {
   const pop = document.getElementById('session-popover');
-  if (pop) { pop.innerHTML = _popStep1Html(pop.dataset.date, pop.dataset.slot); pop.style.display = 'block'; }
+  if (pop) { pop.innerHTML = _popStep1Html(pop.dataset.date, pop.dataset.slot); pop.style.display = 'block'; _placeSessionPopover(); }
 }
 
 // Step 2 — choose sport
