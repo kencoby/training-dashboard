@@ -9373,9 +9373,39 @@ function getDatedPlanDay(ds) {
   const day = { day: 'plan', am: p.am ? { ...p.am } : null, pm: p.pm ? { ...p.pm } : null, eve: p.eve ? { ...p.eve } : null, week: p.week, note: p.note || null };
   return typeof _applyPlanAdjust === 'function' ? _applyPlanAdjust(ds, day) : day;
 }
+
+// The half marathon plan drives every training view from 28 Dec to race day
+function hmTemplateDay(ds) {
+  try {
+    if (typeof HM_WEEKS === 'undefined' || ds < HM_START || ds > HM_RACE) return null;
+    const off = Math.round((new Date(ds + 'T12:00:00') - new Date(HM_START + 'T12:00:00')) / 864e5);
+    const wk = HM_WEEKS[Math.floor(off / 7)]; if (!wk) return null;
+    const ss = wk.days[off % 7].filter(x => x.t !== 'rest');
+    const conv = x => {
+      const base = { title: x.name, text: x.detail ? `${x.name}: ${x.detail}` : x.name, dur: x.min, hm: true };
+      if (x.t === 'ride') return { ...base, type: 'Easy Ride', emoji: '🚴', tag: 'bike', intensity: 'easy' };
+      if (x.t === 'gym') { const lower = /legs|lower/i.test(x.name);
+        return { ...base, type: x.name, emoji: '💪', tag: lower ? 'lower' : 'upper', intensity: /heavy/i.test(x.name) && !/fewer|half/i.test(x.name) ? 'hard' : 'moderate' }; }
+      const n = x.name;
+      if (/5K attempt/.test(n)) return { ...base, type: '5K Time Trial', emoji: '🏃', tag: 'run', intensity: 'hard', target: '18:55', pace: '3:47', km: 8 };
+      if (/10K time trial/i.test(n)) return { ...base, type: '10K Time Trial', emoji: '🏁', tag: 'run', intensity: 'hard', km: 14 };
+      if (/HALF MARATHON/.test(n)) return { ...base, type: 'Half Marathon', emoji: '🏁', tag: 'run', intensity: 'hard', km: 21.1 };
+      if (/Threshold|Sharpener/.test(n)) return { ...base, type: 'Threshold Run', emoji: '🏃', tag: 'run', intensity: 'hard' };
+      if (/Long/.test(n)) return { ...base, type: 'Long Run', emoji: '🏃', tag: 'run', intensity: x.q ? 'hard' : 'moderate' };
+      if (/400/.test(n)) return { ...base, type: 'Intervals', emoji: '🏃', tag: 'run', intensity: 'hard' };
+      return { ...base, type: 'Easy Run', emoji: '🏃', tag: 'run', intensity: 'easy' };
+    };
+    const out = { am: null, pm: null, eve: null, week: wk.n };
+    ss.forEach((x, i) => { out[['am', 'pm', 'eve'][i]] = conv(x); });
+    if (!ss.length) out.note = 'Rest';
+    return out;
+  } catch { return null; }
+}
 function getRawTemplateDay(dateOrStr) {
   const d = typeof dateOrStr === 'string' ? new Date(dateOrStr + 'T00:00:00') : dateOrStr;
   const ds = d.toLocaleDateString('en-CA');
+  const hm = hmTemplateDay(ds);
+  if (hm) return hm;
   const dated = getDatedPlanDay(ds);
   if (dated) return dated;
   const t = ds < TEMPLATE_SWITCH_DATE ? TRAINING_TEMPLATE_BEFORE_2026_10_23 : ds >= HM_BLOCK_START ? TRAINING_TEMPLATE_HM_BLOCK : TRAINING_TEMPLATE;
