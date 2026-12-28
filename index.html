@@ -669,6 +669,11 @@ html.glass [stroke="#F0E1D2"]{stroke:rgba(255,255,255,.12)!important}
 html.glass #home-readiness-card,html.glass #home-load-card,html.glass #home-balance-card,html.glass #home-stat-row>div:nth-child(2),html.glass #readiness-chip{display:none!important}
 html.glass .hd-col-h{font-size:15px!important;text-transform:none!important;letter-spacing:0!important;color:var(--text)!important;font-weight:600!important}
 html.glass .home-2col .card{border-radius:22px}
+
+.hm-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:99px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}.hm-btn:disabled{opacity:.4;cursor:default}
+.hm-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+@media (max-width:900px){.hm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.hm-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1173,6 +1178,7 @@ html.glass .home-2col .card{border-radius:22px}
 
 <nav class="sub-tab-nav">
   <button class="sub-tab-btn active" data-subtab="train-overview">Overview</button>
+  <button class="sub-tab-btn" data-subtab="train-hmplan" onclick="setTimeout(renderHmPlan,0)">Half plan</button>
   <button class="sub-tab-btn" data-subtab="train-strength">Strength</button>
   <button class="sub-tab-btn" data-subtab="train-running">Running</button>
   <button class="sub-tab-btn" data-subtab="train-cycling">Cycling</button>
@@ -1550,6 +1556,8 @@ html.glass .home-2col .card{border-radius:22px}
 </div>
 
 </div><!-- /sub-tab-train-swimming -->
+
+<div class="sub-tab-pane" id="sub-tab-train-hmplan"><div id="hm-plan"></div></div>
 
 <div class="sub-tab-pane" id="sub-tab-train-sauna">
 <div class="section">
@@ -4632,6 +4640,124 @@ function addSauna() {
   _saveSaunaLog(l);
 }
 function delSauna(id) { _saveSaunaLog(getSaunaLog().filter(x => x.id !== id)); }
+
+// ── Half marathon plan (Phil's 12-week build to Sun 21 Mar 2027) ─────────────
+const HM_START = '2026-12-28', HM_RACE = '2027-03-21';
+const HM_PACES = [['Easy', '5:15–5:45/km, able to chat'], ['Steady', '4:45–5:00/km'], ['Threshold (T)', '4:10–4:15/km'], ['Hard 1 km reps', '3:50–3:55/km'], ['Half marathon (HM)', '4:16–4:22/km']];
+const HM_WEEKS = (() => {
+  const R = (name, min, detail, q) => ({ t: 'run', name, min, detail, q: !!q });
+  const G = (name, min, detail) => ({ t: 'gym', name, min, detail });
+  const B = (name, min, detail) => ({ t: 'ride', name, min, detail });
+  const rest = [{ t: 'rest', name: 'Rest' }];
+  const wu = d => `10 min easy, ${d}, 10 min easy`;
+  const tue = [null, null, ['6 × 5 min T, 60 s jog', 55], ['4 × 8 min T, 75 s jog', 56], ['4 × 10 min T, 90 s jog', 65], ['4 × 10 min T, 90 s jog', 65], ['3 × 15 min T, 90 s jog', 68], ['3 × 10 min T, 90 s jog', 53], ['10 min T, 4 × 1 km hard (90 s jog), 10 min T', 62], ['3 × 15 min T, 60 s jog', 67], ['3 × 20 min at 4:15–4:20/km, 90 s jog', 83], ['3 × 16 min T, 60 s jog', 70]];
+  const sun = [null, null, ['Long run', 80, '80 min alternating 10 easy, 5 steady'], ['Long run', 105, '105 min easy. Practise 30–60 g carbs an hour'], ['Long run', 105, '105 min, last 20 at T. Practise carbs'], ['Long run', 120, '120 min easy. Practise carbs'], ['Long run', 120, '120 min, last 20 at T. Practise carbs'], ['10K time trial', 81, '20 min easy, 10K flat out, 20 min easy. 40:30 or faster = sub-1:30; 40:31–41:30 = 1:30–1:32', true], ['Long run', 105, '105 min easy. Practise carbs'], ['Long run', 90, '90 min, last 35 at T', true], ['Long run', 90, '90 min, last 45 at HM pace', true], ['Long run', 70, '70 min, last 30 at T', true]];
+  const km = [null, null, 35, 39, 42, 44, 46, 36, 41, 41, 45, 38];
+  const legs = w => w <= 6 ? ['Legs (heavy)', 55, 'Box squat, hip thrust, Bulgarian split squat, leg extension, calf press, hanging leg raise. 1–3 reps in reserve. About 6 h after the run'] : w === 7 ? ['Legs (half sets)', 30, 'Half the sets, same weights. Time-trial week'] : w <= 10 ? ['Legs (heavy, fewer sets)', 40, 'Keep the weights, a third fewer sets'] : ['Legs (last heavy)', 40, 'Last heavy legs before the race'];
+  const lower = w => w <= 6 ? ['Lower (lighter)', 35, 'Iso lunge hold, single-leg RDL, step-up, hip abduction, standing calf raise, side plank. 3–4 reps in reserve'] : (w >= 8 && w <= 10) ? ['Lower (half)', 20, 'Half the sets'] : null;
+  const weeks = [];
+  weeks.push({ n: 1, label: '5K week', km: null, note: 'No leg sessions. If the 5K moves to Wednesday: Tuesday is 20 min easy + 4 × 20 s strides, and Pull moves to Thursday.', days: [
+    [G('Push', 45, 'Or rest')],
+    [R('4 × 400 m', 35, wu('4 × 400 m at 3:45–3:50/km, 2 min rest'), true)],
+    [G('Pull (light)', 40, 'Light, nothing to failure')],
+    [R('5K attempt', 45, 'Warm up well. 3:48 first km, then 3:47s for about 18:55. 11:22–11:25 at 3 km', true)],
+    [G('Upper', 40, 'Or rest')], rest, [R('Long easy', 78, '75–80 min easy')]] });
+  for (let w = 2; w <= 11; w++) {
+    const L = legs(w), Lo = lower(w);
+    weeks.push({ n: w, label: w === 7 ? 'Time-trial week' : w === 11 ? 'Last heavy legs' : '', km: km[w], days: [
+      [G('Push', 50, '1–3 reps in reserve')],
+      [R('Threshold', tue[w][1], wu(tue[w][0]), true), G(L[0], L[1], L[2])],
+      [B('Easy ride', 45, '45 min easy. After 3–4 good weeks, swap for a 30 min easy run'), G('Pull', 50, '1–3 reps in reserve')],
+      [R('Easy run', 45, '45 min easy')].concat(Lo ? [G(Lo[0], Lo[1], Lo[2])] : []),
+      [G('Upper', 40, 'Lighter than Push and Pull, mix of pressing and pulling')], rest,
+      [R(sun[w][0], sun[w][1], sun[w][2], sun[w][3])]] });
+  }
+  weeks.push({ n: 12, label: 'Race week', km: null, note: 'No legs, no ride.', days: [
+    [G('Upper (light)', 35, 'Light, well away from failure')],
+    [R('Sharpener', 45, '15 min easy, 15 min T, 15 min easy', true)],
+    [G('Upper (light)', 35, 'Light')],
+    [R('Easy + pick-ups', 35, '35 min easy including 5 × 1 min hard')], rest,
+    [R('Shake-out', 20, '20 min easy')],
+    [R('HALF MARATHON', 92, 'Goal 1:30–1:32 (4:16–4:22/km), adjusted by the week 7 10K', true)]] });
+  return weeks;
+})();
+let _hmWeekView = null;
+function hmWeekIndex(ds) { return Math.floor((new Date(ds + 'T12:00:00') - new Date(HM_START + 'T12:00:00')) / (7 * 864e5)); }
+function _hmDone(sess, ds) {
+  const acts = (typeof _acts !== 'undefined' && _acts) ? _acts : [];
+  const day = acts.filter(a => (a.start_local || '').slice(0, 10) === ds);
+  if (sess.t === 'run') return day.filter(a => a.sport_type === 'Run').reduce((n, a) => n + (a.summary.moving_time || 0) / 60, 0);
+  if (sess.t === 'ride') return day.filter(a => /Ride/.test(a.sport_type)).reduce((n, a) => n + (a.summary.moving_time || 0) / 60, 0);
+  if (sess.t === 'gym') { const h = (typeof _plannerHevySessions !== 'undefined' && Array.isArray(_plannerHevySessions)) ? _plannerHevySessions : [];
+    return h.filter(x => x.date === ds).reduce((n, x) => n + (x.durationMin || 45), 0); }
+  return 0;
+}
+function hmPlanStep(d) { const cur = Math.max(0, Math.min(11, hmWeekIndex(new Date().toLocaleDateString('en-CA')))); _hmWeekView = d === 0 ? cur : Math.max(0, Math.min(10, (_hmWeekView ?? cur) + d)); renderHmPlan(); }
+function renderHmPlan() {
+  const el = document.getElementById('hm-plan'); if (!el) return;
+  const ds = new Date().toLocaleDateString('en-CA');
+  const cur = Math.max(0, Math.min(11, hmWeekIndex(ds)));
+  if (_hmWeekView == null) _hmWeekView = Math.min(cur, 10);
+  const daysLeft = Math.round((new Date(HM_RACE + 'T12:00:00') - new Date(ds + 'T12:00:00')) / 864e5);
+  let ctl = null; try { const tr = computeFitnessTrend(120); ctl = tr.length ? Math.round(tr[tr.length - 1].ctl) : null; } catch {}
+  const C = { run: '#60A5FA', gym: '#FB923C', ride: '#A3E635', rest: 'rgba(160,170,190,.6)' };
+  const L = { run: 'Run', gym: 'Strength', ride: 'Ride', rest: 'Rest' };
+  const dateOf = (wi, di) => _ovDay(HM_START, wi * 7 + di);
+  const pretty = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', o);
+  // this week's minutes: easy (runs + rides that aren't quality), quality runs, strength
+  const W = HM_WEEKS[cur];
+  const tot = { easy: [0, 0], hard: [0, 0], gym: [0, 0] };
+  W.days.forEach((ss, di) => { const d = dateOf(cur, di); ss.forEach(x => { if (x.t === 'rest') return;
+    const k = x.t === 'gym' ? 'gym' : x.q ? 'hard' : 'easy'; tot[k][1] += x.min || 0; if (d <= ds) tot[k][0] += Math.min(_hmDone(x, d), x.min * 1.5 || 999); }); });
+  // a quality day's run minutes all land in hard; split them out so easy rides on those days aren't double counted
+  const bar = (lbl, sub, [done, plan], col) => `<div style="display:grid;grid-template-columns:110px 1fr 110px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--border)">
+    <div><div style="font-weight:600">${lbl}</div><div style="font-size:11px;color:var(--text-muted)">${sub}</div></div>
+    <div style="position:relative;height:10px;border-radius:5px;background:rgba(127,127,127,.15);overflow:hidden"><div style="position:absolute;inset:0 auto 0 0;width:${plan ? Math.min(100, done / plan * 100) : 0}%;background:${col};border-radius:5px"></div></div>
+    <div style="text-align:right"><b style="font-size:16px">${Math.round(done)}</b> <span style="font-size:11px;color:var(--text-muted)">of ${plan} min</span></div></div>`;
+  const weekCard = wi => { const wk = HM_WEEKS[wi]; if (!wk) return '';
+    const mins = { run: 0, ride: 0, gym: 0 }; wk.days.forEach(ss => ss.forEach(x => { if (mins[x.t] != null) mins[x.t] += x.min || 0; }));
+    const h = m => (m / 60).toFixed(1) + 'h';
+    const head = `<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px"><div style="font-size:16px;font-weight:700">${wi === cur ? 'This week' : wi === cur + 1 ? 'Next week' : `Week ${wk.n}`}</div>
+      <div style="font-size:12.5px;color:var(--text-muted)">Week ${wk.n} · ${pretty(dateOf(wi, 0), { day: 'numeric', month: 'short' })} – ${pretty(dateOf(wi, 6), { day: 'numeric', month: 'short' })}${wk.label ? ` · ${wk.label}` : ''}</div>
+      <div style="margin-left:auto;font-size:12.5px;color:var(--text-muted)">Total <b style="color:var(--text)">${h(mins.run + mins.ride + mins.gym)}</b> · Run ${h(mins.run)}${mins.ride ? ` · Ride ${h(mins.ride)}` : ''} · Strength ${h(mins.gym)}${wk.km ? ` · ~${wk.km} km` : ''}</div></div>`;
+    const cards = wk.days.map((ss, di) => { const d = dateOf(wi, di), isT = d === ds, past = d < ds;
+      return `<div class="hm-day" style="border-radius:14px;padding:10px;min-width:0;background:var(--surface);border:${isT ? '2px solid var(--text)' : '1px solid var(--border)'}">
+        <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:8px"><span style="font-size:11px;color:var(--text-muted)">${pretty(d, { weekday: 'short' })}</span><b style="font-size:14px">${pretty(d, { day: 'numeric', month: 'short' })}</b>${isT ? '<span style="margin-left:auto;font-size:10.5px;font-weight:700;color:#4ADE80">Today</span>' : ''}</div>
+        ${ss.map(x => { const done = x.t !== 'rest' && d <= ds ? _hmDone(x, d) : 0, ok = done > 0, miss = past && x.t !== 'rest' && !ok;
+          return `<div title="${escHtml(x.detail || '')}" style="border-left:3px solid ${C[x.t]};padding:2px 0 2px 8px;margin-bottom:9px;${miss ? 'opacity:.55' : ''}">
+            <div style="display:flex;font-size:10.5px;color:var(--text-muted)"><span>${L[x.t]}</span><span style="margin-left:auto">${ok ? `<span style="color:#4ADE80;font-weight:700">✓ ${Math.round(done)}m</span>` : x.min ? `${x.min}m` : ''}</span></div>
+            <div style="font-size:13px;font-weight:600;line-height:1.3">${escHtml(x.name)}</div>
+            ${x.detail ? `<div class="hm-det" style="font-size:11px;color:var(--text-muted);line-height:1.35;margin-top:2px">${escHtml(x.detail)}</div>` : ''}</div>`; }).join('')}</div>`; }).join('');
+    return head + (wk.note ? `<div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">${escHtml(wk.note)}</div>` : '') + `<div class="hm-grid">${cards}</div>`; };
+  const v = _hmWeekView;
+  el.innerHTML = `<div class="section">
+    <div style="display:flex;gap:8px;margin-bottom:10px"><span class="ov-pill" style="color:#4ADE80">Open goal</span><span class="ov-pill">Run</span></div>
+    <div style="font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15">Half marathon build (12 weeks)</div>
+    <div style="font-size:14px;color:var(--text-muted);margin-top:6px">Target date ${pretty(HM_RACE, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${daysLeft} days left · goal 1:30–1:32, set by the week 7 10K</div>
+    <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px">
+      <div><div style="font-size:11px;color:var(--text-muted)">Fitness</div><div style="font-size:22px;font-weight:700">${ctl ?? '—'} <span style="font-size:12px;color:var(--text-muted);font-weight:500">CTL</span></div></div>
+      <div><div style="font-size:11px;color:var(--text-muted)">Week</div><div style="font-size:22px;font-weight:700">${cur + 1} <span style="font-size:12px;color:var(--text-muted);font-weight:500">of 12</span></div></div>
+      <div style="flex:1;min-width:260px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">Paces</div><div style="font-size:12.5px;line-height:1.6">${HM_PACES.map(([a, b]) => `<span style="white-space:nowrap;margin-right:14px"><b>${a}</b> ${b}</span>`).join('')}</div></div>
+    </div>
+    <div class="card" style="margin-top:18px;padding:16px 18px">
+      <div style="display:flex;align-items:baseline"><div style="font-size:16px;font-weight:700">This week</div><div style="margin-left:auto;font-size:12px;color:var(--text-muted)">done so far vs planned</div></div>
+      <div style="margin-top:8px">${bar('Easy', 'runs and rides', tot.easy, '#60A5FA')}${bar('Quality', 'threshold, races, long-run finishes', tot.hard, '#F87171')}${bar('Strength', 'Hevy sessions', tot.gym, '#FB923C')}</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:18px">
+      <button class="hm-btn" onclick="hmPlanStep(-1)" ${v <= 0 ? 'disabled' : ''}>‹ Earlier</button>
+      <button class="hm-btn" onclick="hmPlanStep(0)">Now</button>
+      <button class="hm-btn" onclick="hmPlanStep(1)" ${v >= 10 ? 'disabled' : ''}>Later ›</button>
+      <span style="font-size:12px;color:var(--text-muted);margin-left:6px">Weeks ${v + 1}–${v + 2} of 12</span></div>
+    ${weekCard(v)}${weekCard(v + 1)}
+    <div class="card" style="margin-top:22px;padding:14px 18px;font-size:12.5px;line-height:1.6">
+      <div style="font-size:14px;font-weight:700;margin-bottom:6px">Adjusting the plan</div>
+      <div>Short on time: cut Upper, then Lower, then the ride. Protect Tuesday's and Sunday's runs.</div>
+      <div>Moving sessions: two days between the threshold and long runs, no legs the day before either.</div>
+      <div>Tired for several days: make Tuesday easy that week. Pain that changes how you run: stop, use the bike if it's pain-free.</div>
+      <div>Runs over 100 min: practise 30–60 g of carbs an hour.</div>
+    </div></div>`;
+}
+setTimeout(() => { try { renderHmPlan(); } catch (e) { console.warn('hm plan', e); } }, 0);
 function renderSauna() {
   const el = document.getElementById('sauna-card'); if (!el) return;
   const l = getSaunaLog(), today = new Date().toLocaleDateString('en-CA');
@@ -17825,6 +17951,7 @@ function renderHomeOverview() {
   el.innerHTML = cards.join('');
   el.classList.toggle('ov-grow', first);
   applySkyBackdrop();
+  try { renderHmPlan(); } catch {}
 }
 
 // ── Health → Recovery overview (the reel's sleep / HRV / resting HR screen) ──
