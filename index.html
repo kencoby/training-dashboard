@@ -680,6 +680,10 @@ html.glass #session-popover{background:#121828!important;border:1px solid rgba(2
 html.glass #session-popover *{text-shadow:none}
 html.glass #session-popover [style*="font-size:11px"]{font-size:13px!important;line-height:1.45!important}
 html.glass #session-popover button{font-size:13px!important}
+.retired{display:none!important}
+html.glass .skeleton{background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(255,255,255,.07),rgba(255,255,255,.03))!important;background-size:200% 100%!important}
+.cal-day>summary::-webkit-details-marker{display:none}
+html.glass #settings-menu{background:#121828!important}
 </style>
 </head>
 <body>
@@ -704,7 +708,13 @@ html.glass #session-popover button{font-size:13px!important}
   </nav>
   <div style="display:flex;gap:8px;align-items:center">
     <button id="dark-mode-btn" onclick="toggleDarkMode()" title="Toggle dark mode" style="background:none;border:none;cursor:pointer;font-size:16px;padding:0;line-height:1">🌙</button>
-    <button id="disconnect-btn" class="disconnect-btn" title="Disconnect Strava">Disconnect</button>
+    <div style="position:relative">
+      <button onclick="event.stopPropagation();const m=document.getElementById('settings-menu');m.style.display=m.style.display==='block'?'none':'block'" title="Settings" style="background:none;border:none;cursor:pointer;font-size:16px;padding:0 2px;line-height:1;color:var(--text-muted)">⚙︎</button>
+      <div id="settings-menu" onclick="event.stopPropagation()" style="display:none;position:absolute;right:0;top:28px;z-index:10001;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;min-width:200px;box-shadow:0 12px 30px rgba(0,0,0,.35)">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Strava connection</div>
+        <button id="disconnect-btn" class="disconnect-btn" title="Disconnect Strava">Disconnect Strava</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -893,10 +903,14 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <div class="section">
+<h2>Sleep coach</h2>
+<div class="card whoop-contrib-card" id="whoop-sleep-coach"></div>
+</div>
+<div class="section">
 <h2>Bedtime target</h2>
 <div class="card" id="sleep-target-card"></div>
 </div>
-
+<div class="section"><details class="hd-fold sleep-fold" ontoggle="try{localStorage.setItem('fold_sleepan',this.open?'1':'0');if(this.open)setTimeout(()=>Object.values(Chart.instances||{}).forEach(c=>{try{c.resize()}catch{}}),50)}catch{}"><summary><span style="font-size:16px;font-weight:700">Sleep analysis</span><span class="hd-fold-s">score breakdown, stages, timing, what helps, experiments, trends</span><span class="hd-fold-i">›</span></summary><div class="hd-fold-b">
 <div class="section">
 <h2>Score breakdown <span class="fx-h2-sub">last night</span></h2>
 <div class="card" id="sleep-score-breakdown"></div>
@@ -923,10 +937,6 @@ html.glass #session-popover button{font-size:13px!important}
 <div class="card whoop-contrib-card" id="whoop-sleep-details"></div>
 </div>
 
-<div class="section">
-<h2>Sleep coach</h2>
-<div class="card whoop-contrib-card" id="whoop-sleep-coach"></div>
-</div>
 
 <div class="section">
 <h2>What goes with your better nights</h2>
@@ -950,6 +960,9 @@ html.glass #session-popover button{font-size:13px!important}
   <div class="cht-sm"><canvas id="sleep-hrv-scatter"></canvas></div>
   <div id="sleep-hrv-corr-label" style="font-size:12px;color:#7A6656;margin-top:8px;text-align:center"></div>
 </div>
+</div>
+</div></details>
+<script>try{if(localStorage.getItem('fold_sleepan')==='1')document.querySelector('.sleep-fold').open=true}catch{}</script>
 </div>
 
 </div><!-- /sub-tab-whoop-sleep -->
@@ -988,12 +1001,12 @@ html.glass #session-popover button{font-size:13px!important}
 
 <div class="sub-tab-pane" id="sub-tab-whoop-insights">
 
-<div class="section">
+<div class="section retired">
 <h2>🔋 Energy Bank</h2>
 <div class="card" id="ins-energy" style="padding:14px"></div>
 </div>
 
-<div class="section">
+<div class="section retired">
 <h2>Stress</h2>
 <div class="card" id="ins-stress" style="padding:14px"></div>
 </div>
@@ -1013,15 +1026,10 @@ html.glass #session-popover button{font-size:13px!important}
 <div class="card" id="ins-journal" style="padding:14px"></div>
 </div>
 
-<div class="section">
-<h2>Fitness age</h2>
+<div class="section"><details class="hd-fold" ontoggle="try{localStorage.setItem('fold_insextra',this.open?'1':'0')}catch{}"><summary><span style="font-size:16px;font-weight:700">Fitness age and blood results</span><span class="hd-fold-s">add your date of birth or a blood test</span><span class="hd-fold-i">›</span></summary><div class="hd-fold-b">
 <div class="card" id="ins-bioage" style="padding:14px"></div>
-</div>
-
-<div class="section">
-<h2>Blood results</h2>
-<div class="card" id="ins-blood" style="padding:14px"></div>
-</div>
+<div class="card" id="ins-blood" style="padding:14px;margin-top:12px"></div>
+</div></details></div>
 
 </div><!-- /sub-tab-whoop-insights -->
 
@@ -1146,7 +1154,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 </div>
 
-<div class="section">
+<div class="section retired">
 <h2>Strength</h2>
 <div class="card fx-card" id="fx-muscle"></div>
 <div class="card fx-card" id="fx-progress"></div>
@@ -1157,14 +1165,14 @@ html.glass #session-popover button{font-size:13px!important}
 <div class="card" id="whoop-biomarkers" style="padding:0 14px"></div>
 </div>
 
-<div class="section">
+<div class="section retired">
 <h2>Personal records</h2>
 <div class="card" id="whoop-pr-tracker" style="padding:14px">
   <div style="font-size:12px;color:#bbb;text-align:center;padding:16px">Loading PRs…</div>
 </div>
 </div>
 
-<div class="section">
+<div class="section retired">
 <h2>Load forecast</h2>
 <div class="card" id="whoop-load-forecast" style="padding:14px">
   <div style="font-size:12px;color:#bbb;text-align:center;padding:16px">Loading…</div>
@@ -1188,7 +1196,7 @@ html.glass #session-popover button{font-size:13px!important}
   <button class="sub-tab-btn" data-subtab="train-strength">Strength</button>
   <button class="sub-tab-btn" data-subtab="train-running">Running</button>
   <button class="sub-tab-btn" data-subtab="train-cycling">Cycling</button>
-  <button class="sub-tab-btn" data-subtab="train-swimming">Swimming</button>
+  <button class="sub-tab-btn retired" data-subtab="train-swimming">Swimming</button>
   <button class="sub-tab-btn" data-subtab="train-other">Other</button>
   <button class="sub-tab-btn" data-subtab="train-sauna">Sauna</button>
 </nav>
@@ -1198,7 +1206,7 @@ html.glass #session-popover button{font-size:13px!important}
 <div class="ov-detail-h">Training in detail</div>
 
 <!-- CARDIO (Bevel-style tiles, shared renderers with the Health → Fitness sub-tab) -->
-<div class="section">
+<div class="section retired">
 <h2>Cardio <span class="fx-h2-sub">Last 30 days</span></h2>
 <div class="card fx-card" id="tr-cardioload"></div>
 <div class="fx-tiles">
@@ -1243,7 +1251,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- STREAKS -->
-<div class="section">
+<div class="section retired">
 <h2>Streaks</h2>
 <div class="g2">
   <div class="card">
@@ -1262,7 +1270,7 @@ html.glass #session-popover button{font-size:13px!important}
 <!-- LOAD BY SPORT -->
 <div class="section">
 <h2>Load by sport</h2>
-<div class="g3">
+<div class="g2">
   <div class="card">
     <div class="lbl">🏃 Run ACWR <button class="info-i" data-t="acwr-run">ⓘ</button></div>
     <div class="big" id="acwr-run-val">—</div>
@@ -1273,7 +1281,7 @@ html.glass #session-popover button{font-size:13px!important}
     <div class="big" id="acwr-ride-val">—</div>
     <div id="acwr-ride-badge" class="sub"></div>
   </div>
-  <div class="card">
+  <div class="card retired">
     <div class="lbl">🏊 Swim ACWR <button class="info-i" data-t="acwr-swim">ⓘ</button></div>
     <div class="big" id="acwr-swim-val">—</div>
     <div id="acwr-swim-badge" class="sub"></div>
@@ -1291,7 +1299,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- WEEKLY TRIATHLON BALANCE -->
-<div class="section">
+<div class="section retired">
 <h2>Weekly triathlon balance</h2>
 <div class="card">
   <div class="cht"><div class="skeleton" id="tri-balance-chart-skel" style="position:absolute;inset:0"></div><canvas id="tri-balance-chart"></canvas></div>
@@ -1300,7 +1308,7 @@ html.glass #session-popover button{font-size:13px!important}
 
 
 <!-- MONTHLY GOAL -->
-<div class="section">
+<div class="section retired">
 <h2>Monthly goal</h2>
 <div class="card">
   <div class="lbl">Monthly Distance Goal <button class="info-i" onclick="toggleGoalEdit()" title="Edit goal">✏️</button></div>
@@ -1315,7 +1323,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- §5 LONG-TERM -->
-<div class="section">
+<div class="section retired">
 <h2>Long-term stats</h2>
 <div class="g3">
   <div class="card">
@@ -1339,12 +1347,12 @@ html.glass #session-popover button{font-size:13px!important}
 <!-- §2 WEEKLY VIEW -->
 <div class="section">
 <h2>Weekly view</h2>
-<div class="g2" style="margin-bottom:12px">
+<div style="margin-bottom:12px">
   <div class="card">
     <div class="lbl">8-Week Volume <button class="info-i" data-t="weekly-volume">ⓘ</button></div>
     <div class="cht"><div class="skeleton" id="vol-chart-skel" style="position:absolute;inset:0"></div><canvas id="vol-chart"></canvas></div>
   </div>
-  <div class="card" style="display:flex;flex-direction:column;align-items:center">
+  <div class="card retired" style="display:flex;flex-direction:column;align-items:center">
     <div class="lbl" style="align-self:flex-start">ACWR Gauge <button class="info-i" data-t="acwr">ⓘ</button></div>
     <div id="gauge-svg" style="width:100%;max-width:240px"></div>
   </div>
@@ -1356,7 +1364,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- §3 WEEKLY PLAN -->
-<div class="section">
+<div class="section retired">
 <h2>Weekly plan <button class="info-i" data-t="weekly-plan" style="color:#bbb">ⓘ</button></h2>
 <div class="card" id="plan-sum" style="font-size:13px;color:#666;margin-bottom:10px;font-style:italic;line-height:1.6">Generating plan…</div>
 <div id="plan-cards"></div>
@@ -1407,8 +1415,8 @@ html.glass #session-popover button{font-size:13px!important}
     <div class="sub">all-time average</div>
   </div>
 </div>
-<div class="g2" style="margin-bottom:12px">
-  <div class="card">
+<div style="margin-bottom:12px">
+  <div class="card retired">
     <div class="lbl">Muscle Coverage — Last 28 Days vs Previous 28</div>
     <div style="position:relative;height:320px"><div class="skeleton" id="muscle-radar-skel" style="position:absolute;inset:0"></div><canvas id="muscle-radar"></canvas></div>
     <div class="sub" id="muscle-radar-status" style="margin-top:8px;font-style:italic">Loading muscle data…</div>
@@ -1418,8 +1426,8 @@ html.glass #session-popover button{font-size:13px!important}
     <div class="cht"><div class="skeleton" id="strength-freq-skel" style="position:absolute;inset:0"></div><canvas id="strength-freq"></canvas></div>
   </div>
 </div>
-<div class="g2">
-  <div class="card">
+<div>
+  <div class="card retired">
     <div class="lbl">Recent Sessions</div>
     <div id="strength-list"></div>
   </div>
@@ -1475,7 +1483,7 @@ html.glass #session-popover button{font-size:13px!important}
 <div class="sub-tab-pane" id="sub-tab-train-running">
 
 <!-- §7-race HALF MARATHON COUNTDOWN + PREDICTOR -->
-<div class="section">
+<div class="section retired">
 <h2>Half marathon</h2>
 <div class="card" id="hm-predictor"></div>
 </div>
@@ -1487,7 +1495,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- §7 PERSONAL BESTS -->
-<div class="section">
+<div class="section retired">
 <h2>Personal bests</h2>
 <div class="g4" id="pb-cards"></div>
 </div>
@@ -1499,7 +1507,7 @@ html.glass #session-popover button{font-size:13px!important}
 </div>
 
 <!-- §7a HEART RATE ZONES (reference table, from threshold HR) -->
-<div class="section">
+<div class="section retired">
 <div class="card">
   <div class="lbl">Your Heart Rate Zones</div>
   <div id="run-hr-zones"></div>
@@ -1590,24 +1598,18 @@ html.glass #session-popover button{font-size:13px!important}
 <!-- EXAM COUNTDOWN -->
 <div id="exam-countdown-chip" style="margin-bottom:12px"></div>
 
-<!-- POMODORO TIMER -->
-<div class="card" style="margin-bottom:12px;padding:14px">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-    <div class="lbl" style="margin:0">🍅 Pomodoro</div>
-    <div style="font-size:11px;color:#bbb" id="pomo-session-count">0 sessions today</div>
+<!-- POMODORO TIMER (compact bar) -->
+<div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:relative;overflow:hidden">
+  <div class="lbl" style="margin:0">🍅 Pomodoro</div>
+  <div style="font-size:24px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums" id="pomo-display">25:00</div>
+  <div style="font-size:12px;color:#A6937F" id="pomo-phase-label">Focus</div>
+  <div style="display:flex;gap:6px">
+    <button id="pomo-start-btn" onclick="pomoToggle()" style="background:#2B2118;color:#fff;border:none;border-radius:8px;padding:6px 16px;font-size:13px;font-weight:600;cursor:pointer">Start</button>
+    <button onclick="pomoReset()" style="background:#FBF1E7;border:none;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer">Reset</button>
+    <button onclick="pomoSkip()" style="background:#FBF1E7;border:none;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer">Skip →</button>
   </div>
-  <div style="text-align:center">
-    <div style="font-size:52px;font-weight:800;letter-spacing:-2px;font-variant-numeric:tabular-nums" id="pomo-display">25:00</div>
-    <div style="font-size:12px;color:#A6937F;margin-top:2px" id="pomo-phase-label">Focus</div>
-  </div>
-  <div style="background:#FBF1E7;border-radius:99px;height:5px;overflow:hidden;margin:10px 0">
-    <div id="pomo-progress-bar" style="background:#e05c5c;height:100%;width:0%;transition:width 1s linear;border-radius:99px"></div>
-  </div>
-  <div style="display:flex;gap:8px;justify-content:center">
-    <button id="pomo-start-btn" onclick="pomoToggle()" style="background:#2B2118;color:#fff;border:none;border-radius:8px;padding:8px 20px;font-size:14px;font-weight:600;cursor:pointer">Start</button>
-    <button onclick="pomoReset()" style="background:#FBF1E7;border:none;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer">Reset</button>
-    <button onclick="pomoSkip()" style="background:#FBF1E7;border:none;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer">Skip →</button>
-  </div>
+  <div style="margin-left:auto;font-size:11px;color:#bbb" id="pomo-session-count">0 sessions today</div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:#FBF1E7"><div id="pomo-progress-bar" style="background:#e05c5c;height:100%;width:0%;transition:width 1s linear"></div></div>
 </div>
 
   <nav class="sub-tab-nav">
@@ -4444,6 +4446,8 @@ function stepColour(n) { return n == null ? 'var(--text-faint)' : n >= 20000 ? '
 // Christmas (Dec 2026). Synced flag 'pause_food_weight'; missing = paused.
 const PAUSABLE_HABITS = ['h-weight', 'h-calories', 'h-protein'];
 function foodWeightPaused() { try { const v = localStorage.getItem('pause_food_weight'); return v === null ? true : JSON.parse(v) === true; } catch { return true; } }
+// Food tab is hidden while tracking is paused (it would only show "No data")
+setTimeout(() => { try { const b = document.querySelector('[data-tab="food"]'); if (b) { b.classList.toggle('retired', foodWeightPaused()); if (foodWeightPaused() && b.classList.contains('active') && typeof switchTab === 'function') switchTab('dashboard'); } } catch {} }, 0);
 function setFoodWeightPaused(on) {
   localStorage.setItem('pause_food_weight', JSON.stringify(!!on));
   try { syncPush('pause_food_weight', !!on); } catch {}
@@ -5879,6 +5883,7 @@ function todayPlanHtml(ds, isToday, labelStyle, rowStyle) {
 // ── Calendar tab ────────────────────────────────────────────────────────────
 let _planWeekOffset = 0;
 function shiftPlanWeek(d) { _planWeekOffset = Math.max(-1, Math.min(6, _planWeekOffset + d)); renderCalendarTab(); }
+const _calOpen = {};
 function renderCalendarTab() {
   const el = document.getElementById('plan-days');
   if (!el) return;
@@ -5894,13 +5899,15 @@ function renderCalendarTab() {
     const rev = plan.blocks.filter(b => b.type === 'revision').reduce((s, b) => s + (b.e - b.s), 0);
     const clashes = (typeof getClashes === 'function') ? getClashes(ds) : [];
     const isToday = ds === todayStr, past = ds < todayStr;
-    return `<div class="card" style="margin-bottom:10px;${isToday ? 'border:2px solid #3b82f6;' : ''}${past ? 'opacity:.6;' : ''}">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+    const tmrw = (() => { const t = new Date(todayStr + 'T12:00:00'); t.setDate(t.getDate() + 1); return t.toLocaleDateString('en-CA'); })();
+    const open = _calOpen[ds] != null ? _calOpen[ds] : (_planWeekOffset === 0 ? (isToday || ds === tmrw) : i === 0);
+    return `<details class="card cal-day" ${open ? 'open' : ''} ontoggle="_calOpen['${ds}']=this.open;if(this.open&&!this.querySelector('.cal-body').innerHTML.trim())renderCalendarTab()" style="margin-bottom:10px;${isToday ? 'border:2px solid #3b82f6;' : ''}${past ? 'opacity:.6;' : ''}">
+      <summary style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;cursor:pointer;list-style:none">
         <div style="font-weight:800;display:flex;align-items:center;gap:8px">${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}${isToday ? ' · Today' : ''}${past ? '' : wakeChipHtml(ds, true)}</div>
         <div class="sub">${rev ? `📚 ${_fmtHrs(rev)} revision` : ''}${plan.freeLeft >= 30 ? ` · ${_fmtHrs(plan.freeLeft)} spare` : ''}${clashes.length ? ' · <span style="color:#b45309;font-weight:700">⚠ clash</span>' : ''}</div>
-      </div>
-      <div style="margin-top:6px">${planBlocksHtml(plan) || '<div class="sub">Nothing planned.</div>'}</div>
-    </div>`;
+      </summary>
+      <div class="cal-body" style="margin-top:6px">${open ? (planBlocksHtml(plan) || '<div class="sub">Nothing planned.</div>') : ''}</div>
+    </details>`;
   }).join('');
 }
 
@@ -9130,7 +9137,8 @@ function renderUkmlaPlan() {
   // unticked items surface instead in the "Still to revise" catch-up dropdown
   // built by renderUkmlaCatchup(), rather than cluttering the day-by-day view.
   const upcoming = UKMLA_REVISION_PLAN.filter(day => day.date >= todayStr);
-  el.innerHTML = upcoming.map(day => {
+  const wkEnd = (() => { const d = new Date(todayStr + 'T12:00:00'); d.setDate(d.getDate() + 6); return d.toLocaleDateString('en-CA'); })();
+  const dayHtml = day => {
     const isToday = day.date === todayStr;
     return `<div class="accordion ${isToday ? '' : 'closed'}" id="acc-ukmla-${day.date}">
       <div class="accordion-header" onclick="toggleAccordion('ukmla-${day.date}')">
@@ -9140,7 +9148,10 @@ function renderUkmlaPlan() {
       </div>
       <div class="accordion-body" id="ukmla-body-${day.date}"></div>
     </div>`;
-  }).join('');
+  };
+  const soon = upcoming.filter(d => d.date <= wkEnd), later = upcoming.filter(d => d.date > wkEnd);
+  let laterOpen = false; try { laterOpen = localStorage.getItem('fold_uklater') === '1'; } catch {}
+  el.innerHTML = soon.map(dayHtml).join('') + (later.length ? `<details class="hd-fold" ${laterOpen ? 'open' : ''} ontoggle="try{localStorage.setItem('fold_uklater',this.open?'1':'0')}catch{}" style="margin-top:10px"><summary><span style="font-weight:700">Later days</span><span class="hd-fold-s">${later.length} days, ${fmtDate(later[0].date)} to ${fmtDate(later[later.length - 1].date)}</span><span class="hd-fold-i">›</span></summary><div class="hd-fold-b">${later.map(dayHtml).join('')}</div></details>` : '');
   upcoming.forEach(day => renderUkmlaDay(day.date));
 }
 // Catch-up only counts from the current schedule's start (cleared 13 Nov 2026,
@@ -9238,8 +9249,9 @@ function renderUkmlaCatchup() {
       <span>${escHtml(i.text)}${i.top ? ' <span style="color:#0e7a6a">★</span>' : ''} <span style="color:#7A9AA6;font-size:11px">· ${escHtml(i.sysName)} — ${escHtml(i.g)} · ${fmtDate(date)}</span></span></label>`).join('')}
     <div style="font-size:11px;color:#7A9AA6;margin-top:4px">Ticks here tick the OSCE checklist too (Medicine → OSCE).</div>
   </div>` : ''));
-  el.innerHTML = `<div class="accordion" id="acc-ukmla-catchup">
-    <div class="accordion-header" onclick="toggleAccordion('ukmla-catchup')">
+  let catchOpen = false; try { catchOpen = localStorage.getItem('acc_catchup_open') === '1'; } catch {}
+  el.innerHTML = `<div class="accordion${catchOpen ? '' : ' closed'}" id="acc-ukmla-catchup">
+    <div class="accordion-header" onclick="toggleAccordion('ukmla-catchup');try{localStorage.setItem('acc_catchup_open',document.getElementById('acc-ukmla-catchup').classList.contains('closed')?'0':'1')}catch{}">
       <span class="accordion-title">⏳ Still to revise</span>
       <span class="accordion-meta">${totalPending}</span>
       <span class="accordion-chevron">▾</span>
@@ -10571,6 +10583,7 @@ function closeSessionPopover() {
   if (pop) pop.style.display = 'none';
 }
 document.addEventListener('click', closeSessionPopover);
+document.addEventListener('click', () => { const m = document.getElementById('settings-menu'); if (m) m.style.display = 'none'; });
 (function() {
   const pop = document.getElementById('session-popover');
   if (pop) pop.addEventListener('click', e => e.stopPropagation());
@@ -15021,7 +15034,7 @@ function renderWhoopSleep() {
   const coach = computeSleepCoach();
   const consistency = computeSleepConsistency();
   setH('whoop-sleep-coach', `
-    ${(() => { try { const sb = sleepByFor(todayStr()); return `<div class="whoop-contrib-row"><span class="wc-label">Asleep tonight by</span><span class="wc-value">${_hm(sb.by)}</span></div><div class="whoop-contrib-row"><span class="wc-label">Planned wake tomorrow</span><span class="wc-value">${_hm(sb.wake)}</span></div>`; } catch { return ''; } })()}
+    ${(() => { try { const sb = sleepByFor(todayStr()); return `<div class="whoop-contrib-row"><span class="wc-label">Planned wake tomorrow</span><span class="wc-value">${_hm(sb.wake)}</span></div>`; } catch { return ''; } })()}
     ${coach ? `<div class="whoop-contrib-row"><span class="wc-label">Actual avg wake time</span><span class="wc-value">${coach.avgWakeTime} (${coach.nights}d avg)</span></div>` : ''}
     ${debt ? `<div class="whoop-contrib-row"><span class="wc-label">Sleep debt (${debt.nights}d)</span><span class="wc-value">${fmtHrsMin(debt.debtHours)}</span></div>` : ''}
     ${(() => { try { const p = lfPayback(); if (!p) return ''; return `<div style="font-size:13px;line-height:1.5;color:var(--fx-text2,#555);padding:8px 0 2px">${p.debt >= 2
