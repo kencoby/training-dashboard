@@ -9880,6 +9880,23 @@ function setManual(dateStr, slot, val) {
     setTimeout(() => { try { syncPush('calendar_overrides', buildCalendarOverridesObj()); } catch {} }, 3000);
   } catch {}
 })();
+// One-off (28 Dec 2026): the half marathon plan (Training → Half plan) replaces the day-by-day
+// calendar plan saved earlier that day — drop saved edits from 28 Dec to race day.
+(function clearOverrides20261228() {
+  try {
+    if (localStorage.getItem('ov_cleanup_2026_12_28')) return;
+    const kill = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i);
+      const m = k && k.match(/^training_(?:overrides|manual)_(\d{4}-\d{2}-\d{2})$/);
+      if (m && m[1] >= '2026-12-28' && m[1] <= '2027-03-21') kill.push(k); }
+    kill.forEach(k => localStorage.removeItem(k));
+    try { const raw = JSON.parse(localStorage.getItem('calendar_overrides') || 'null');
+      if (raw) { ['manual', 'overrides'].forEach(g => Object.keys(raw[g] || {}).forEach(d => { if (d >= '2026-12-28' && d <= '2027-03-21') delete raw[g][d]; }));
+        localStorage.setItem('calendar_overrides', JSON.stringify(raw)); } } catch {}
+    localStorage.setItem('ov_cleanup_2026_12_28', '1');
+    setTimeout(() => { try { syncPush('calendar_overrides', buildCalendarOverridesObj()); } catch {} }, 3000);
+  } catch {}
+})();
 function getOverrides(dateStr) {
   try { return JSON.parse(localStorage.getItem(`training_overrides_${dateStr}`)) || {}; } catch { return {}; }
 }
