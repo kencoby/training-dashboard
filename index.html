@@ -676,6 +676,10 @@ html.glass .home-2col .card{border-radius:22px}
 @media (max-width:520px){.hm-grid{grid-template-columns:1fr}}
 html.glass [style*="background:#EEF6FF"]{background:rgba(96,165,250,.12)!important;border:1px solid rgba(96,165,250,.25)}
 html.glass [style*="color:#1e40af"]{color:#93C5FD!important}
+html.glass #session-popover{background:#121828!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:14px!important;box-shadow:0 18px 50px rgba(0,0,0,.6)!important;padding:12px!important;max-width:min(440px,92vw);backdrop-filter:none!important}
+html.glass #session-popover *{text-shadow:none}
+html.glass #session-popover [style*="font-size:11px"]{font-size:13px!important;line-height:1.45!important}
+html.glass #session-popover button{font-size:13px!important}
 </style>
 </head>
 <body>
@@ -9792,6 +9796,17 @@ function plannedRunKm(type, dateStr) {
 const EASIER_RUN = { title: '5 km easy', steps: t => [['5 km continuous', `HR under ${t.z2Max} bpm (Z2) — or skip if you feel unwell`]] };
 
 function getRunStructure(type, dateStr) {
+  // Half marathon plan days describe their own session.
+  try {
+    const hd = hmTemplateDay(dateStr || new Date().toLocaleDateString('en-CA'));
+    const r = hd && ['am', 'pm', 'eve'].map(k => hd[k]).find(x => x && x.tag === 'run' && x.type === type);
+    if (r) {
+      const detail = (r.text || '').replace(/^[^:]*: /, '');
+      return { title: `${r.title} · ${r.km} km`, km: r.km, fromPlan: true, hm: true, idx: 0, count: 1,
+        steps: t => [[detail, ({ '5K Time Trial': 'Target 3:47/km for 18:55', 'Threshold Run': 'Threshold 4:10–4:15/km, easy parts 5:15–5:45/km', 'Intervals': 'Reps 3:45–3:50/km, easy parts 5:15–5:45/km', '10K Time Trial': 'Flat out: 40:30 or faster = sub-1:30 half', 'Half Marathon': 'Goal pace 4:16–4:22/km' })[r.type]
+          || (r.intensity === 'hard' ? 'Easy 5:15–5:45/km, then threshold 4:10–4:15 or HM 4:16–4:22/km for the finish' : `Easy 5:15–5:45/km, HR under ${t.z2Max} bpm`)]] };
+    }
+  } catch {}
   // Days in the dated plan use the plan's own run.
   try {
     const p = getDatedPlanDay(dateStr || new Date().toLocaleDateString('en-CA'));
@@ -9821,7 +9836,7 @@ function runStructureHtml(type, dateStr, indentPx, showShoe) {
   const caveats = [];
   const cav = caveats.length ? `<div style="margin-top:4px;font-style:italic">${escHtml(caveats.join(' '))}</div>` : '';
   return `<div style="margin:2px 0 8px ${indentPx || 0}px;padding:8px 10px;border-left:3px solid var(--accent,#2D7A47);background:var(--surface-hover,#FBF1E7);border-radius:6px;font-size:11px;color:#7A6656;line-height:1.4">
-    <div style="font-weight:700;color:var(--text,#2B2118)">${escHtml(w.title)} <span style="font-weight:500;color:#A6937F">· ${w.fromPlan ? 'your plan to 1 Jan' : `option ${w.idx + 1} of ${w.count}, rotates weekly`}</span></div>
+    <div style="font-weight:700;color:var(--text,#2B2118)">${escHtml(w.title)} <span style="font-weight:500;color:#A6937F">· ${w.hm ? 'half marathon plan' : w.fromPlan ? 'your plan to 1 Jan' : `option ${w.idx + 1} of ${w.count}, rotates weekly`}</span></div>
     ${shoe ? `<div style="margin-top:2px">👟 <b>${escHtml(shoe.name)}</b> — ${escHtml(shoe.why)}</div>` : ''}
     ${_runStepsHtml(w, t)}${cav}
   </div>`;
