@@ -2344,23 +2344,8 @@ html.glass #settings-menu{background:#121828!important}
 
 <div class="tab-pane" id="tab-year4">
 
-<!-- Legend -->
-<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:10px;font-weight:600;color:#7A6656">
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#2E9E4F;display:inline-block"></span>Placement</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#FFC000;display:inline-block"></span>Transition</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#F4B183;display:inline-block"></span>Exam</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#8A7A6D;display:inline-block"></span>Reading week</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#E8DACB;border:1px solid #ddd;display:inline-block"></span>Vacation</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#A8988A;display:inline-block"></span>Elective / SDL</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#F5A623;display:inline-block"></span>SSA</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#4A90D9;display:inline-block"></span>Travel / event</span>
-  <span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:2px;background:#9B59B6;display:inline-block"></span>Race</span>
-</div>
-
 <!-- Calendar card -->
-<div class="card" style="padding:10px;overflow-x:auto">
-  <div id="year4-cal"></div>
-</div>
+<div id="year4-cal"></div>
 
 </div><!-- /tab-year4 -->
 
@@ -13536,73 +13521,43 @@ let pendingCharts = {};
 
 // ── Year 4 Calendar ──────────────────────────────────────────────────────────
 function renderYear4Cal() {
-  // Build SVG Gantt
-  const rowH = 13, headerH = 24;
-  const teachW = 66, wcW = 72, travelW = 100, blockW = 248;
-  const totalW = teachW + wcW + travelW + blockW; // 486
-
-  const BLOCKS = YR4_BLOCKS;
-  const TRAVEL = YR4_TRAVEL;
-  const SHORT_DATES = ['29 Jul','08 Aug','31 Aug','07 Sep','14 Sep','21 Sep','28 Sep','05 Oct',
-    '12 Oct','19 Oct','26 Oct','02 Nov','09 Nov','16 Nov','23 Nov',
-    '30 Nov','07 Dec','14 Dec','21 Dec','28 Dec','04 Jan','11 Jan',
-    '18 Jan','25 Jan','01 Feb','08 Feb','15 Feb','22 Feb','01 Mar',
-    '08 Mar','15 Mar','22 Mar','29 Mar','05 Apr','12 Apr','19 Apr',
-    '26 Apr','03 May','10 May','17 May','24 May','31 May','07 Jun','14 Jun'];
-  const CAL_ROWS = [];
-  for (let i = 0; i < 44; i++) {
-    const week = 399 + i;
-    CAL_ROWS.push({ week, label: week < 401 ? '–' : String(week), date: SHORT_DATES[i] });
-  }
-  const n = CAL_ROWS.length;
-  function ri(w){ return w - 399; }
-  function yOf(w){ return headerH + ri(w) * rowH; }
-
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${headerH + n * rowH}" width="${totalW}" style="display:block" font-family="system-ui,-apple-system,sans-serif">`;
-
-  // header
-  [[0,teachW,'Week'],[teachW,wcW,'W/C'],[teachW+wcW,travelW,'Events'],[teachW+wcW+travelW,blockW,'Year 4 Block']].forEach(([x,w,lbl]) => {
-    s += `<rect x="${x}" y="0" width="${w}" height="${headerH}" fill="#FFFBF6" stroke="#F0E1D2" stroke-width="1"/>`;
-    s += `<text x="${x+w/2}" y="${headerH/2+1}" font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#7A6656">${lbl}</text>`;
-  });
-
-  // rows
-  CAL_ROWS.forEach(r => {
-    const y = yOf(r.week);
-    const bg = ri(r.week) % 2 === 0 ? '#ffffff' : '#fafafa';
-    s += `<rect x="0" y="${y}" width="${totalW}" height="${rowH}" fill="${bg}"/>`;
-    s += `<rect x="0" y="${y}" width="${teachW}" height="${rowH}" fill="none" stroke="#F0E1D2" stroke-width="0.5"/>`;
-    s += `<text x="${teachW/2}" y="${y+rowH/2}" font-size="8" font-weight="600" text-anchor="middle" dominant-baseline="middle" fill="#4A3B2E">${r.label}</text>`;
-    s += `<rect x="${teachW}" y="${y}" width="${wcW}" height="${rowH}" fill="none" stroke="#F0E1D2" stroke-width="0.5"/>`;
-    s += `<text x="${teachW+wcW/2}" y="${y+rowH/2}" font-size="8" text-anchor="middle" dominant-baseline="middle" fill="#7A6656">${r.date}</text>`;
-    s += `<rect x="${teachW+wcW}" y="${y}" width="${travelW}" height="${rowH}" fill="none" stroke="#F0E1D2" stroke-width="0.5"/>`;
-    s += `<rect x="${teachW+wcW+travelW}" y="${y}" width="${blockW}" height="${rowH}" fill="none" stroke="#F0E1D2" stroke-width="0.5"/>`;
-  });
-
-  // travel blocks
-  const tx = teachW + wcW;
-  TRAVEL.forEach(t => {
-    const yTop = yOf(t.start);
-    const h = (ri(t.end) - ri(t.start) + 1) * rowH;
-    s += `<rect x="${tx+2}" y="${yTop+2}" width="${travelW-4}" height="${h-4}" fill="${t.color}" rx="3"/>`;
-    const fs = t.label.length > 13 ? 6.5 : 8;
-    s += `<text x="${tx+travelW/2}" y="${yTop+h/2}" font-size="${fs}" font-weight="700" fill="${t.tc}" text-anchor="middle" dominant-baseline="middle">${t.label}</text>`;
-  });
-
-  // placement/block cells
-  const bx = teachW + wcW + travelW;
-  BLOCKS.forEach(b => {
-    const yTop = yOf(b.start);
-    const h = (b.end - b.start + 1) * rowH;
-    s += `<rect x="${bx+2}" y="${yTop+2}" width="${blockW-4}" height="${h-4}" fill="${b.color}" rx="3"/>`;
-    const fs = b.label.length > 30 ? 7.5 : b.label.length > 20 ? 8.5 : 9.5;
-    s += `<text x="${bx+blockW/2}" y="${yTop+h/2}" font-size="${fs}" font-weight="700" fill="${b.tc}" text-anchor="middle" dominant-baseline="middle">${b.label}</text>`;
-  });
-
-  // outer border
-  s += `<rect x="0" y="0" width="${totalW}" height="${headerH+n*rowH}" fill="none" stroke="#F0E1D2" stroke-width="1"/>`;
-  s += `</svg>`;
-  setH('year4-cal', s);
+  // Year 4 as a readable timeline: one row per block, events listed inside it,
+  // the current block highlighted and a "Now / next" summary on top.
+  const W0 = new Date('2026-08-31T12:00:00'); // week 401
+  const wkStart = w => { const d = new Date(W0); d.setDate(d.getDate() + (w - 401) * 7); return d; };
+  const iso = d => d.toLocaleDateString('en-CA');
+  const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const todayStr = iso(today);
+  const range = b => { const st = wkStart(b.start), en = wkStart(b.end); en.setDate(en.getDate() + 6); return { st, en, s: iso(st), e: iso(en) }; };
+  const days = d => Math.round((d - today) / 864e5);
+  const when = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 14 ? `in ${n} days` : `in ${Math.round(n / 7)} weeks`;
+  const blocks = YR4_BLOCKS.map(b => ({ ...b, ...range(b) }));
+  const events = YR4_TRAVEL.filter(t => t.start <= 442).map(t => ({ ...t, ...range(t) }));
+  const cur = blocks.find(b => b.s <= todayStr && todayStr <= b.e);
+  const upcoming = [...blocks.map(b => ({ kind: 'block', label: b.label, d: b.st, color: b.color })), ...events.map(t => ({ kind: 'event', label: t.label, d: t.st, color: t.color }))]
+    .filter(x => iso(x.d) > todayStr).sort((x, y) => x.d - y.d).slice(0, 5);
+  const dot = c => `<span style="width:10px;height:10px;border-radius:3px;background-color:${c};display:inline-block;flex-shrink:0"></span>`;
+  let h = `<div class="card" style="padding:16px 18px;margin-bottom:14px">
+    <div style="font-size:12px;color:var(--text-muted)">Now</div>
+    <div style="font-size:24px;font-weight:700;letter-spacing:-.01em;margin-top:2px">${cur ? escHtml(cur.label) : 'Between blocks'}</div>
+    ${cur ? `<div style="font-size:13px;color:var(--text-muted);margin-top:2px">${fmt(cur.st)} – ${fmt(cur.en)} · week ${cur.end > cur.start ? `${Math.floor(days(cur.st) * -1 / 7) + 1} of ${cur.end - cur.start + 1}` : '1 of 1'} · ends ${when(days(cur.en))}</div>` : ''}
+    <div style="font-size:12px;color:var(--text-muted);margin-top:14px;margin-bottom:6px">Coming up</div>
+    <div style="display:grid;gap:6px">${upcoming.map(x => `<div style="display:flex;align-items:center;gap:10px;font-size:13.5px">${dot(x.color)}<span style="flex:1;min-width:0">${escHtml(x.label)}</span><span style="color:var(--text-muted);white-space:nowrap">${fmt(x.d)} · ${when(days(x.d))}</span></div>`).join('')}</div>
+  </div>`;
+  h += `<div class="card" style="padding:6px 0">${blocks.map(b => {
+    const past = b.e < todayStr, now = b === cur, wks = b.end - b.start + 1;
+    const ev = events.filter(t => t.start >= b.start && t.start <= b.end);
+    const status = past ? 'Done' : now ? 'Now' : when(days(b.st));
+    return `<div style="display:grid;grid-template-columns:140px 1fr auto;gap:14px;align-items:start;padding:10px 18px;${now ? 'background:rgba(96,165,250,.10);box-shadow:inset 3px 0 0 #60A5FA;' : ''}${past ? 'opacity:.5;' : ''}border-top:1px solid var(--border)">
+      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.4"><div style="color:var(--text);font-weight:600">${fmt(b.st)} – ${fmt(b.en)}</div>wk ${b.start}${wks > 1 ? `–${b.end}` : ''} · ${wks} wk${wks > 1 ? 's' : ''}</div>
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:9px">${dot(b.color)}<span style="font-size:14.5px;font-weight:600">${escHtml(b.label)}</span></div>
+        ${ev.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;padding-left:19px">${ev.map(t => `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(127,127,127,.12);border:1px solid var(--border)">${dot(t.color)}${escHtml(t.label)} <span style="color:var(--text-muted)">w/c ${fmt(t.st)}</span></span>`).join('')}</div>` : ''}
+      </div>
+      <div style="font-size:12px;font-weight:600;white-space:nowrap;color:${now ? '#60A5FA' : 'var(--text-muted)'}">${status}</div>
+    </div>`; }).join('')}</div>`;
+  setH('year4-cal', h);
 }
 
 function switchTab(name) {
