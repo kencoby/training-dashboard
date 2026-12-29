@@ -684,6 +684,11 @@ html.glass #session-popover button{font-size:13px!important}
 html.glass .skeleton{background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(255,255,255,.07),rgba(255,255,255,.03))!important;background-size:200% 100%!important}
 .cal-day>summary::-webkit-details-marker{display:none}
 html.glass #settings-menu{background:#121828!important}
+/* No sideways panning: the page stays put, only up/down scrolls (inner strips still scroll on their own) */
+html,body{overflow-x:hidden!important;overflow-x:clip!important;overscroll-behavior-x:none;max-width:100vw}
+html.glass body{overflow-x:hidden!important;overflow-x:clip!important}
+.tab-pane,.section,.card{max-width:100%;min-width:0}
+#tasks-input-top{min-width:0}
 </style>
 </head>
 <body>
@@ -1966,7 +1971,7 @@ html.glass #settings-menu{background:#121828!important}
     <div style="font-size:15px;font-weight:700" id="daylist-title">📋 Things to do today</div>
     <div style="font-size:11px;color:#A6937F">In the order you'll do them. They go straight into the day plan; other tasks fit around them.</div>
   </div>
-  <div style="display:flex;gap:4px;align-items:center">
+  <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-width:0">
     <button id="daylist-btn-today" onclick="setDayListDate(new Date().toLocaleDateString('en-CA'))" style="border:1px solid #E5DACB;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Today</button>
     <button id="daylist-btn-tomorrow" onclick="(()=>{const t=new Date();t.setDate(t.getDate()+1);setDayListDate(t.toLocaleDateString('en-CA'))})()" style="border:1px solid #E5DACB;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">Tomorrow</button>
     <input id="daylist-date" type="date" onchange="setDayListDate(this.value)" title="Pick any day" style="border:1px solid #E5DACB;border-radius:8px;padding:4px 6px;font-size:12px;font-family:inherit;color:#4A3B2E">
@@ -1997,7 +2002,7 @@ html.glass #settings-menu{background:#121828!important}
 </div>
 <div class="card" style="padding:4px 14px 10px">
   <div id="tasks-list-top"></div>
-  <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #FAF3EC">
+  <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #FAF3EC;flex-wrap:wrap">
     <input id="tasks-input-top" type="text" placeholder="What's the one thing today?"
       onkeydown="if(event.key==='Enter')addTask('top')"
       style="flex:1;border:1.5px solid #F0C766;border-radius:8px;padding:7px 10px;font-size:13px;outline:none;font-family:inherit">
