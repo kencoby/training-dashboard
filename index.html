@@ -1464,7 +1464,7 @@ html.glass #settings-menu{background:#121828!important}
 
 <!-- §6e VOLUME BY MUSCLE GROUP -->
 <div class="section">
-<h2>Weekly volume by muscle group <button class="info-i" data-t="tonnage">ⓘ</button></h2>
+<h2>Weekly sets by muscle group <button class="info-i" data-t="tonnage">ⓘ</button></h2>
 <div class="card">
   <div class="cht"><div class="skeleton" id="tonnage-chart-skel" style="position:absolute;inset:0"></div><canvas id="tonnage-chart"></canvas></div>
 </div>
@@ -2371,7 +2371,7 @@ const TIPS = {
   'longest-ride':{what:'The longest cycling activity by distance logged this calendar year.',how:'Triathlon cycling benchmarks: Sprint = 20 km, Olympic = 40 km, 70.3 = 90 km. Use as a baseline for race-specific prep.'},
   'activity-intensity':{what:'Each activity is classified as easy, moderate, or hard by sport type and (for running) average pace per kilometre.',how:'Run: ≥7:00/km = easy, 6:30–7:00 = moderate, <6:30 = hard. Ride >25 km/h avg = hard. Swim/Strength = moderate by default.'},
   'e1rm-trend':{what:'Estimated one-rep max for Bench/Squat/Deadlift, calculated from your best working set each session using the Epley formula: weight × (1 + reps/30).',how:'This can keep climbing even on weeks your top set weight doesn\'t move, if you\'re getting more reps at the same weight — it\'s a better long-term strength signal than PB weight alone.'},
-  'tonnage':{what:'Total volume load (weight × reps, summed across working sets) per muscle group, bucketed by week, over the last 12 weeks — computed directly from your logged sets.',how:'Look for steady or rising volume per muscle group over time. A sharp multi-week drop for one muscle group may mean it\'s being under-trained relative to the rest.'},
+  'tonnage':{what:'Working sets per muscle group each week over the last 8 weeks, from Hevy (warm-ups left out). Compound lifts count part-sets for helper muscles, e.g. a bench set is 1 chest, 0.5 triceps, 0.3 shoulders. Bodyweight work such as leg raises and planks counts the same as loaded sets.',how:'Look for steady or rising volume per muscle group over time. A sharp multi-week drop for one muscle group may mean it\'s being under-trained relative to the rest.'},
   'daily-briefing':{what:'A one-glance snapshot pulling together this morning\'s recovery score, today\'s recommended training intensity, your nearest upcoming race, and your overdraft status.',how:'Check this first thing — if recovery is low and a hard session is recommended, that\'s a signal to override the plan and go easy instead.'},
   'sleep-performance':{what:'Compares your logged training sessions against your sleep score the same day, bucketed into good/average/poor sleep, to see whether better sleep actually shows up as more "increase"/"progressed" verdicts.',how:'Needs a handful of sessions across different sleep qualities before the comparison means anything — treat early readings as provisional.'},
   'whoop-recovery':{what:'Recovery score (0–100%) estimates how ready your body is for strain today, based on HRV, resting heart rate, and sleep performance compared against your own rolling baselines.',how:'66–100% = green, ready for strain. 34–65% = yellow, moderate caution. 0–33% = red, prioritise rest. The score gets more accurate after 2–3 weeks of consistent data feeding your baseline.'},
@@ -12268,15 +12268,24 @@ const TONNAGE_MUSCLE_ORDER = Object.keys(TONNAGE_MUSCLE_META);
 let _tonnageChart = null;
 
 function renderTonnageChart(data) {
-  const weeks = data.tonnageByWeek || [];
+  // Hard sets per muscle group per week, from Hevy. Sets (not kg) so bodyweight
+  // work like leg raises and planks counts — kg made core read as 0.
+  const sess = (typeof _plannerHevySessions !== 'undefined' && Array.isArray(_plannerHevySessions)) ? _plannerHevySessions : [];
+  const monOf = ds => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('en-CA'); };
+  const byWk = {};
+  const cut = (() => { const d = new Date(); d.setDate(d.getDate() - 8 * 7); return monOf(d.toLocaleDateString('en-CA')); })();
+  sess.forEach(x => { if (!x.date || x.date < cut) return; const wk = monOf(x.date); byWk[wk] = byWk[wk] || { weekKey: wk, muscles: {} };
+    (x.exercises || []).forEach(ex => { const m = insMusclesFor(ex.title); if (!m) return; const n = (ex.sets || []).filter(st => st.type !== 'warmup').length;
+      Object.entries(m).forEach(([k, w]) => { byWk[wk].muscles[k] = (byWk[wk].muscles[k] || 0) + n * w; }); }); });
+  const weeks = sess.length ? Object.values(byWk).sort((a, b) => a.weekKey < b.weekKey ? -1 : 1) : (data.tonnageByWeek || []);
   if (!weeks.length) { rmSkel('tonnage-chart'); return; }
   rmSkel('tonnage-chart');
 
-  const labels = weeks.map(w => 'W' + (w.weekKey.split('-W')[1] || w.weekKey));
+  const labels = weeks.map(w => /^\d{4}-\d{2}-\d{2}$/.test(w.weekKey) ? new Date(w.weekKey + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'W' + (w.weekKey.split('-W')[1] || w.weekKey));
   const usedMuscles = TONNAGE_MUSCLE_ORDER.filter(m => weeks.some(w => w.muscles[m]));
   const datasets = usedMuscles.map(m => ({
     label: m.charAt(0).toUpperCase() + m.slice(1),
-    data: weeks.map(w => Math.round(w.muscles[m] || 0)),
+    data: weeks.map(w => Math.round((w.muscles[m] || 0) * 10) / 10),
     backgroundColor: TONNAGE_MUSCLE_META[m],
     stack: 'tonnage'
   }));
@@ -13787,8 +13796,8 @@ const INS_MUSCLE_RULES = [
   [/bench|chest press|push.?up|flat/, { chest: 1, triceps: 0.5, shoulders: 0.3 }],
   [/fly|pec deck|crossover/, { chest: 1 }],
   [/row|pulldown|pull.?up|chin.?up|pullover/, { back: 1, biceps: 0.5 }],
-  [/around the world|plank|crunch|sit.?up|leg raise|ab wheel|hollow|\babs?\b/, { core: 1 }]
 ];
+INS_MUSCLE_RULES.unshift([/around the world|plank|crunch|sit.?up|leg raise|knee raise|hanging|toes.?to.?bar|ab wheel|rollout|hollow|dead.?bug|l.?sit|v.?up|russian twist|cable twist|woodchop|wood chop|pallof|oblique|\bcore\b|\babs?\b/, { core: 1 }]);
 function insMusclesFor(title) {
   const t = String(title || '').toLowerCase();
   for (const [re, m] of INS_MUSCLE_RULES) if (re.test(t)) return m;
