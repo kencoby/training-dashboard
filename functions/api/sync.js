@@ -59,7 +59,7 @@ function mergeSnapshot(stored, incoming) {
   }
   return out;
 }
-const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily, day_reports: mergeDayReports, ukmla_progress: mergeByDate, ukmla_plan_snapshot: mergeSnapshot };
+const MERGERS = { habit_log: mergeHabitLog, daily_habits: mergeDaily, day_reports: mergeDayReports, ukmla_progress: mergeByDate, ukmla_flags: mergeByDate, ukmla_plan_snapshot: mergeSnapshot };
 
 async function sbGetMany(env, keys) {
   const list = keys.map(k => `"${k.replace(/"/g, '')}"`).join(',');

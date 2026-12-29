@@ -3036,6 +3036,7 @@ function buildDistChart(acts) {
 
 // ── Cross-device sync (Netlify Blobs) ───────────────────────────────────────
 const SYNC_KEYS = [
+  'ukmla_flags',
   'signoff_mandatory', 'signoff_sa67', 'signoff_clinical', 'signoff_ja1', 'signoff_ja2', 'signoff_ja3',
   'gcal_events',
   'calendar_overrides',
@@ -5594,6 +5595,8 @@ const _hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60
 // either side), minus ~1 h per training session and ~2 h for meals/admin.
 // Plan need = ~25 min per topic + 60 min for the mixed question set.
 const STUDY_DAY = { start: 7 * 60, end: 22 * 60, mealsAdmin: 120, perSession: 60, perTopic: 12, questionSet: 60 };
+// Minutes for a question set: ~1.5 min a question including review of the explanations
+const _ukQMin = it => { const m = String(it).match(/^(\d+) (?:mixed )?Passmedicine/); return m ? Math.round(+m[1] * 1.5) : /Anki/.test(it) ? 30 : STUDY_DAY.questionSet; };
 // Busy time for a day. Placement (09:00–17:00 in the calendar) really ends at
 // 14:00 on most days; if a mandatory session (SIM, JA2 teaching — anything not
 // marked "(optional)") runs past 14:00, placement counts until it ends plus an
@@ -5798,9 +5801,10 @@ function computeStudyCapacity(ds) {
   let need = 0;
   if (day) {
     const groups = (typeof ukmlaGroups === 'function') ? ukmlaGroups(day) : day.groups;
-    const topics = groups.filter(g => g.subject).reduce((s, g) => s + g.items.length, 0);
-    const hasSet = groups.some(g => !g.subject);
-    need = topics * STUDY_DAY.perTopic + (hasSet ? STUDY_DAY.questionSet : 0);
+    const isQ = g => g.subject === UKMLA_Q_SUBJECT || g.subject === UKMLA_ANKI_SUBJECT || !g.subject;
+    const topics = groups.filter(g => !isQ(g)).reduce((s, g) => s + g.items.length, 0);
+    const qMin = groups.filter(isQ).flatMap(g => g.items).reduce((s, it) => s + _ukQMin(it), 0);
+    need = topics * (ds >= UKMLA_HY_FROM ? 8 : STUDY_DAY.perTopic) + qMin;
   }
   const shift = getDayEvents(ds).find(e => e.kind === 'shift');
   return { free, need, heavy: need > 0 && need > free, busy, sessions, shift, hasCal: _liveCal.length > 0 };
@@ -6437,7 +6441,7 @@ function _autoPlanDay(ds, opts = {}) {
       const i = fi++;
       if (g.subject === UKMLA_ANKI_SUBJECT) { if (!ticked[i]) _ankiItem = { text: it, min: 30, ref: { date: ds, idx: i } }; return; }
       if (ticked[i] || movedOut.has(i)) return;
-      if (g.subject === UKMLA_Q_SUBJECT || !g.subject) queue.push({ text: it, min: STUDY_DAY.questionSet, set: true, ref: { date: ds, idx: i } });
+      if (g.subject === UKMLA_Q_SUBJECT || !g.subject) queue.push({ text: it, min: _ukQMin(it), set: true, ref: { date: ds, idx: i } });
       else { queue.push({ text: it, min: STUDY_DAY.perTopic, ref: { date: ds, idx: i } }); topicsLeft++; }
     }));
     // ② deep dive sits between the topics and the question set
@@ -7950,9 +7954,11 @@ const _ukBlockDay = (ds, blocks) => {
     const left = b.items.filter(x => !_ukDoneText.has(x.replace(/^\*/, '')) && !(UKMLA_MOVED_FROM[x] && ds < UKMLA_MOVED_FROM[x]));
     const hy = left.filter(x => x[0] === '*').map(x => x.slice(1)), rest = left.filter(x => x[0] !== '*');
     // a few topics left over from an earlier day: no question set of their own
-    const lo = left.length < b.items.length / 2 ? { leftover: true } : {};
+    const hyOnly = ds >= UKMLA_HY_FROM;
+    const allHy = b.items.filter(x => x[0] === '*').length;
+    const lo = (hyOnly ? hy.length < allHy / 2 : left.length < b.items.length / 2) ? { leftover: true } : {};
     if (hy.length) groups.push({ subject: `${b.system} — High Yield`, items: hy, ...lo });
-    if (rest.length) groups.push({ subject: `${b.system} — Also covered`, items: rest, ...lo });
+    if (rest.length && !hyOnly) groups.push({ subject: `${b.system} — Also covered`, items: rest, ...lo });
     b._lo = !!lo.leftover;
   });
   groups.push({ subject: null, items: ['Mixed Passmedicine set + Anki reviews'] });
@@ -8059,7 +8065,24 @@ function _ukAppendAhead(d, entries) {
 const UKMLA_TWO_A_DAY_FROM = '2026-12-18', UKMLA_RECAP_TOPICS = 5;
 const UKMLA_PRIORITY = ['pa1', 'og1', 'og2', 'og3', 'ne1', 'ne2', 'sk1', 'ms1'];
 const UKMLA_QSPLIT_FROM = '2026-12-17';
+// From 29 Dec: high-yield topics only, 3 systems a day, 200 questions a day; flagged topics come back the next revision day
+const UKMLA_HY_FROM = '2026-12-29';
+const UKMLA_DAILY_Q = 200;
 const UKMLA_Q_SUBJECT = 'Mixed questions', UKMLA_ANKI_SUBJECT = 'Evening Anki'; // defined before the first ukmlaBuildPlan() call
+function getUkmlaFlags() { try { return JSON.parse(localStorage.getItem('ukmla_flags')) || {}; } catch { return {}; } }
+function _saveUkmlaFlags(f) { localStorage.setItem('ukmla_flags', JSON.stringify(f)); try { syncPush('ukmla_flags', f, { merge: true }); } catch {} }
+function addUkmlaFlag(ds) {
+  const el = document.getElementById('ukflag-in-' + ds); const v = (el && el.value || '').trim(); if (!v) return;
+  const f = getUkmlaFlags(); f[ds] = [...(f[ds] || []).filter(x => x.toLowerCase() !== v.toLowerCase()), v]; _saveUkmlaFlags(f);
+  try { ukmlaBuildPlan(); renderUkmlaPlan(); } catch {}
+  setTimeout(() => { const i = document.getElementById('ukflag-in-' + ds); if (i) i.focus(); }, 50);
+}
+function removeUkmlaFlag(ds, i) { const f = getUkmlaFlags(); (f[ds] || []).splice(i, 1); _saveUkmlaFlags(f); try { ukmlaBuildPlan(); renderUkmlaPlan(); } catch {} }
+// The revision day a flag goes to: the first day after it with topics, not yet started
+function _ukmlaFlagTarget(flagDate, plan, isFrozen) {
+  const d = plan.find(x => x.date > flagDate && (x.ids || []).length && !isFrozen(x.date));
+  return d ? d.date : null;
+}
 function ukmlaBuildPlan() {
   const todayStr = new Date().toLocaleDateString('en-CA');
   const snap = _ukmlaSnapshot();
@@ -8135,14 +8158,16 @@ function ukmlaBuildPlan() {
     if (!_prioDone && ds >= '2026-12-19') _prio();
     // a block that's only partly left (missed topics coming back) counts as the
     // fraction still to do, so a few leftovers don't use up a whole system slot
-    const cap = ds >= UKMLA_TWO_A_DAY_FROM && !isShort(ds) ? 2 : 1;
-    const _w = b => { const left = b.items.filter(x => !_ukDoneText.has(x.replace(/^\*/, ''))).length; return b.items.length ? left / b.items.length : 1; };
+    const hyDay = ds >= UKMLA_HY_FROM;
+    const cap = hyDay ? (isShort(ds) ? 1.5 : 3) : ds >= UKMLA_TWO_A_DAY_FROM && !isShort(ds) ? 2 : 1;
+    const _w = b => { const pool = hyDay ? b.items.filter(x => x[0] === '*') : b.items; const left = pool.filter(x => !_ukDoneText.has(x.replace(/^\*/, ''))).length; return pool.length ? left / pool.length : 0; };
+    if (hyDay) while (q1.length && _w(q1[0]) === 0) { coveredAt[q1[0].id] = i; q1.shift(); } // no high-yield topics left in it
     const nbs = []; let load = 0;
     while (q1.length && load < cap - 0.05 && (load === 0 || load + _w(q1[0]) <= cap + 0.35)) { load += _w(q1[0]); nbs.push(q1.shift()); }
     nbs.forEach(b => { coveredAt[b.id] = i; });
     const nb = nbs.length ? nbs : null;
     const ri = q2.findIndex(b => (used.has(b.id) && !(aheadAt[b.id] && (new Date(ds + 'T12:00:00') - new Date(aheadAt[b.id] + 'T12:00:00')) / 864e5 < 3)) || (coveredAt[b.id] != null && i - coveredAt[b.id] >= 3));
-    const rb = ri >= 0 ? q2.splice(ri, 1)[0] : null;
+    const rb = ri >= 0 && !(hyDay && nbs.length) ? q2.splice(ri, 1)[0] : null;
     // OSCE practice days (first pass finished) take two recaps so every system is recapped before the OSCE
     let rb2 = null;
     if (!nb && ds >= UKMLA_TWO_A_DAY_FROM) { const r2 = q2.findIndex(b => used.has(b.id) || (coveredAt[b.id] != null && i - coveredAt[b.id] >= 3)); if (r2 >= 0) rb2 = q2.splice(r2, 1)[0]; }
@@ -8157,9 +8182,11 @@ function ukmlaBuildPlan() {
   const perFull = Math.max(4, Math.ceil(q2.length / p2Days));
   for (; pi < post.length && q2.length; pi++) assign[post[pi]] = ['p2', q2.splice(0, perFull)];
   const janFree = post.slice(pi);
-  const p3 = split(blocks3, Math.max(1, Math.ceil(janFree.length / 2)));
+  // from 29 Dec: a full mock every third day, third-pass recaps (top high-yield topics) on the rest
+  const hyPost = janFree.length && janFree[0] >= UKMLA_HY_FROM;
+  const p3 = split(blocks3, Math.max(1, hyPost ? janFree.length - Math.floor(janFree.length / 3) : Math.ceil(janFree.length / 2)));
   let fullAlt = 0;
-  janFree.forEach(ds => { assign[ds] = (fullAlt++ % 2 === 0 && p3.length) ? ['p3', p3.shift()] : ['mock']; });
+  janFree.forEach(ds => { const k = fullAlt++; assign[ds] = ((hyPost ? k % 3 !== 2 : k % 2 === 0) && p3.length) ? ['p3', p3.shift()] : ['mock']; });
   dates.forEach(ds => {
     if (frozen(ds)) { out.push(snap[ds]); return; }
     const k = kinds[ds];
@@ -8198,10 +8225,17 @@ function ukmlaBuildPlan() {
     if (!a || a[0] === 'mock') return out.push(_ukDay(ds, 'Full mock + review', [{ subject: 'Mock', items: ['Timed mock: 100 mixed questions (Passmedicine mock or MLA practice paper)', 'Review every wrong answer and add Anki cards'] }]));
     if (a[0] === 'p1') { const d1 = _ukBlockDay(ds, a[1]); if (isShort(ds)) d1.label += ` · ${k.why}`; return out.push(d1); }
     const d = _ukSecondDay(ds, a[1]);
+    if (ds >= UKMLA_HY_FROM) { const flagged = new Set(Object.values(_ukmlaDeep()).flatMap(e => e.flags || [])); d.groups.forEach(g => { if (!g.subject) return; const hy = g.items.filter(x => !/^Mixed /.test(x)); g.items = [...hy.filter(x => flagged.has(x)), ...hy.filter(x => !flagged.has(x))].slice(0, UKMLA_RECAP_TOPICS); }); }
     if (isShort(ds)) d.label += ` · ${k.why}`;
     if (a[0] === 'p3') { d.label = d.label.replace('Second pass', 'Third pass'); d.groups.forEach(g => { if (g.subject) g.subject = g.subject.replace('(second pass)', '(third pass)'); }); d.ids = a[1].map(b => 'p3:' + b.id); }
     out.push(d);
   });
+  // flagged topics (questions you didn't understand) go first on the next revision day
+  try {
+    const fl = getUkmlaFlags(), toDay = {};
+    Object.keys(fl).sort().forEach(fd => (fl[fd] || []).forEach(t => { const tgt = _ukmlaFlagTarget(fd, out, frozen); if (tgt) (toDay[tgt] = toDay[tgt] || []).push(t); }));
+    out.forEach((d, i) => { if (toDay[d.date]) out[i] = { ...d, groups: [{ subject: 'Flagged review', items: [...new Set(toDay[d.date])].map(t => `${t} (flagged)`) }, ...d.groups] }; });
+  } catch {}
   // one-off topics added to a day's list after it was started — appended at the end so ticks don't shift
   out.forEach((d, i) => { const add = UKMLA_ADD_TO_DAY[d.date]; if (add && !d.groups.some(g => g.added)) out[i] = { ...d, groups: d.groups.concat(add.map(g => ({ ...g, added: true, extra: true }))) }; });
   out.forEach((d, i) => { const en = ahead.extra[d.date]; if (en && en.length && en.some(e => (e.ids || []).some(id => !(d.ids || []).includes(id)))) out[i] = _ukAppendAhead(JSON.parse(JSON.stringify(d)), en); });
@@ -8251,6 +8285,15 @@ function getUkmlaWeakTopics() {
 // alike); a day with no single system gets one 50-question mixed set.
 function _ukmlaSetItems(day) {
   if (day.date < UKMLA_QSPLIT_FROM) return [_ukmlaSetText(day)];
+  if (day.date >= UKMLA_HY_FROM) {
+    // 200 a day: one set per system, one across today's systems together, one across everything
+    const names = [];
+    day.groups.forEach(g => { if (g.extra || !g.subject || !/—\s*(High Yield|Recap)/i.test(g.subject)) return; const n = g.subject.replace(/\s*—.*$/, ''); if (n && n !== 'Recap' && !names.includes(n)) names.push(n); });
+    const tot = UKMLA_DAILY_Q;
+    if (!names.length) return [1, 2, 3, 4].map(i => `50 Passmedicine questions – mixed, all systems (set ${i} of 4)`);
+    const each = Math.max(10, Math.round(tot * 0.6 / names.length / 5) * 5), multi = names.length > 1 ? 40 : 0, all = Math.max(20, tot - each * names.length - multi);
+    return [...names.map(n => `${each} Passmedicine questions – ${n}`), ...(multi ? [`${multi} Passmedicine questions – ${names.length > 3 ? "today's systems" : names.join(' + ')} mixed together`] : []), `${all} Passmedicine questions – mixed, all systems`];
+  }
   const names = [], recaps = [];
   day.groups.forEach(g => {
     if (g.extra || g.leftover || !g.subject || !/—\s*(High Yield|Also covered|Recap)/i.test(g.subject)) return;
@@ -9101,13 +9144,23 @@ function ukmlaAheadUndo(ds, k) {
   }
   _ukmlaAheadRefresh();
 }
+function _ukmlaFlagBox(ds) {
+  const f = getUkmlaFlags()[ds] || [];
+  const tgt = _ukmlaFlagTarget(ds, UKMLA_REVISION_PLAN, d => { try { return !!_ukmlaSnapshot()[d] && (getUkmlaProgress()[d] || []).some(Boolean); } catch { return false; } });
+  return `<div style="margin-top:14px;padding:12px;border-radius:12px;border:1px dashed var(--border)">
+    <div style="font-size:13px;font-weight:700">Flag a question you didn't understand</div>
+    <div class="sub" style="margin:2px 0 8px">Type the topic it was on. It goes to the top of ${tgt ? fmtDate(tgt) : 'your next revision day'} as "Flagged review".</div>
+    <div style="display:flex;gap:8px"><input id="ukflag-in-${ds}" placeholder="e.g. Turner syndrome, SIADH vs CSW" onkeydown="if(event.key==='Enter')addUkmlaFlag('${ds}')" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-size:13px"><button onclick="addUkmlaFlag('${ds}')" style="padding:8px 14px;border-radius:8px;border:none;background:#2B2118;color:#fff;font-weight:600;cursor:pointer">Flag</button></div>
+    ${f.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${f.map((t, i) => `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.35)">⚑ ${escHtml(t)}<button onclick="removeUkmlaFlag('${ds}',${i})" style="background:none;border:none;color:inherit;cursor:pointer;padding:0;font-size:13px">×</button></span>`).join('')}</div>` : ''}
+  </div>`;
+}
 function renderUkmlaDay(dateStr) {
   const day = UKMLA_REVISION_PLAN.find(d => d.date === dateStr);
   if (!day) return;
   const bodyEl = document.getElementById('ukmla-body-' + dateStr);
   if (!bodyEl) return;
   const progress = getUkmlaProgress();
-  bodyEl.innerHTML = ukmlaDayStepsHtml(dateStr);
+  bodyEl.innerHTML = ukmlaDayStepsHtml(dateStr) + (dateStr === new Date().toLocaleDateString('en-CA') ? _ukmlaFlagBox(dateStr) : '');
   set('ukmla-meta-' + dateStr, (() => { const { done, total } = ukmlaDayDoneCount(day, progress); return `${done} / ${total}`; })());
   const capEl = document.getElementById('ukmla-meta-' + dateStr);
   if (capEl && typeof _liveCal !== 'undefined' && _liveCal.length) {
