@@ -4768,10 +4768,15 @@ function renderHmPlan() {
   const L = { run: 'Run', gym: 'Strength', ride: 'Ride', rest: 'Rest' };
   const dateOf = (wi, di) => _ovDay(HM_START, wi * 7 + di);
   const pretty = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', o);
+  // A day you changed in the training calendar uses your sessions, not the plan's
+  const edited = d => { try { return Object.keys(getOverrides(d)).length > 0 || Object.values(getManual(d)).includes('skipped'); } catch { return false; } };
+  const fromCal = d => { try { const r = getTodaysSessions(new Date(d + 'T12:00:00')).map(({ session: x }) => ({ t: x.tag === 'run' ? 'run' : x.tag === 'bike' ? 'ride' : 'gym', name: sessionDisplay(x).label, min: x.dur || ({ 'Long Run': 80, '5K Time Trial': 45 })[x.type] || 45, detail: x.hm ? (x.text || '').replace(/^[^:]*: /, '') : 'Changed for this week', q: x.intensity === 'hard' }));
+    return r.length ? r : [{ t: 'rest', name: 'Rest' }]; } catch { return null; } };
+  const daySessions = (wi, di, ss0) => { const d = dateOf(wi, di); return edited(d) ? (fromCal(d) || ss0) : ss0; };
   // this week's minutes: easy (runs + rides that aren't quality), quality runs, strength
   const W = HM_WEEKS[cur];
   const tot = { easy: [0, 0], hard: [0, 0], gym: [0, 0] };
-  W.days.forEach((ss, di) => { const d = dateOf(cur, di); ss.forEach(x => { if (x.t === 'rest') return;
+  W.days.forEach((ss0, di) => { const d = dateOf(cur, di), ss = daySessions(cur, di, ss0); ss.forEach(x => { if (x.t === 'rest') return;
     const k = x.t === 'gym' ? 'gym' : x.q ? 'hard' : 'easy'; tot[k][1] += x.min || 0; if (d <= ds) tot[k][0] += Math.min(_hmDone(x, d), x.min * 1.5 || 999); }); });
   // a quality day's run minutes all land in hard; split them out so easy rides on those days aren't double counted
   const bar = (lbl, sub, [done, plan], col) => `<div style="display:grid;grid-template-columns:110px 1fr 110px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--border)">
@@ -4779,14 +4784,11 @@ function renderHmPlan() {
     <div style="position:relative;height:10px;border-radius:5px;background:rgba(127,127,127,.15);overflow:hidden"><div style="position:absolute;inset:0 auto 0 0;width:${plan ? Math.min(100, done / plan * 100) : 0}%;background:${col};border-radius:5px"></div></div>
     <div style="text-align:right"><b style="font-size:16px">${Math.round(done)}</b> <span style="font-size:11px;color:var(--text-muted)">of ${plan} min</span></div></div>`;
   const weekCard = wi => { const wk = HM_WEEKS[wi]; if (!wk) return '';
-    const mins = { run: 0, ride: 0, gym: 0 }; wk.days.forEach(ss => ss.forEach(x => { if (mins[x.t] != null) mins[x.t] += x.min || 0; }));
+    const mins = { run: 0, ride: 0, gym: 0 }; wk.days.forEach((ss0, di) => daySessions(wi, di, ss0).forEach(x => { if (mins[x.t] != null) mins[x.t] += x.min || 0; }));
     const h = m => (m / 60).toFixed(1) + 'h';
     const head = `<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px"><div style="font-size:16px;font-weight:700">${wi === cur ? 'This week' : wi === cur + 1 ? 'Next week' : `Week ${wk.n}`}</div>
       <div style="font-size:12.5px;color:var(--text-muted)">Week ${wk.n} · ${pretty(dateOf(wi, 0), { day: 'numeric', month: 'short' })} – ${pretty(dateOf(wi, 6), { day: 'numeric', month: 'short' })}${wk.label ? ` · ${wk.label}` : ''}</div>
       <div style="margin-left:auto;font-size:12.5px;color:var(--text-muted)">Total <b style="color:var(--text)">${h(mins.run + mins.ride + mins.gym)}</b> · Run ${h(mins.run)}${mins.ride ? ` · Ride ${h(mins.ride)}` : ''} · Strength ${h(mins.gym)}${wk.km ? ` · ~${wk.km} km` : ''}</div></div>`;
-    const edited = d => { try { return Object.keys(getOverrides(d)).length > 0 || Object.values(getManual(d)).includes('skipped'); } catch { return false; } };
-    const fromCal = d => { try { const r = getTodaysSessions(new Date(d + 'T12:00:00')).map(({ session: x }) => ({ t: x.tag === 'run' ? 'run' : x.tag === 'bike' ? 'ride' : 'gym', name: sessionDisplay(x).label, min: x.dur || (x.tag === 'run' ? 45 : 45), detail: x.hm ? (x.text || '').replace(/^[^:]*: /, '') : 'Changed for this week', q: x.intensity === 'hard' }));
-      return r.length ? r : [{ t: 'rest', name: 'Rest' }]; } catch { return null; } };
     const cards = wk.days.map((ss0, di) => { const d = dateOf(wi, di), isT = d === ds, past = d < ds;
       const ss = edited(d) ? (fromCal(d) || ss0) : ss0;
       return `<div class="hm-day" style="border-radius:14px;padding:10px;min-width:0;background:var(--surface);border:${isT ? '2px solid var(--text)' : '1px solid var(--border)'}">
